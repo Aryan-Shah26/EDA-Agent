@@ -1,6 +1,7 @@
 duckdb
 pandas
 pyarrow
+numpy
 scikit-learn
 langgraph
 langgraph-checkpoint-sqlite
@@ -9,7 +10,8 @@ langchain-groq
 groq
 streamlit
 pytest
-dotenv
+python-dotenv
 psutil
 matplotlib
 plotly
+altair

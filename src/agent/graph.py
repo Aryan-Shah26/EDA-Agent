@@ -42,7 +42,7 @@ You write Python code to answer user questions about a pandas DataFrame named `d
 
 class AgentState(MessagesState):
     dco: DataContextObject
-    __approved: bool = False  # written by human_approval_node, read by approval_router
+    approved: bool = False  # written by human_approval_node, read by approval_router
 
 
 def build_graph(
@@ -56,7 +56,7 @@ def build_graph(
       - Command(resume=True)  -> tool executes, agent continues
       - Command(resume=False) -> synthetic ToolMessage injected, agent sees 'rejected' and replies gracefully
 
-    A checkpointer is REQUIRED for HITL (graph state must survive betweenthe pause and the resume call).
+    A checkpointer is REQUIRED for HITL (graph state must survive between the pause and the resume call).
     """
     if enable_hitl and checkpointer is None:
         raise ValueError("enable_hitl=True requires a checkpointer - graph state must persist between interrupt and resume")
@@ -64,8 +64,7 @@ def build_graph(
     llm_with_tools = llm.bind_tools(tools) if tools else llm
 
     def agent_node(state: AgentState):
-        """Builds the system prompt fresh from the current DataContextObject
-        (captures any updates from prior tool calls), then invokes the LLM."""
+        """Builds the system prompt fresh from the current DataContextObject (captures any updates from prior tool calls), then invokes the LLM."""
         dco: DataContextObject = state["dco"]
         system = SystemMessage(content=SYSTEM_PROMPT_TEMPLATE.format(
             data_context=dco.to_prompt_context()))
@@ -78,7 +77,7 @@ def build_graph(
         The interrupt payload is {pending_tool_calls: [...]} - the UI can render each tool name + args for the user to inspect.
         On resume:
           True  -> sets __approved=True, approval_router sends to tools
-          False -> injects ToolMessage(rejected) per pending call so the agent gets a clean response without a dangling    tool_call id, then routes back to agent
+          False -> injects ToolMessage(rejected) per pending call so the agent gets a clean response without a dangling  tool_call id, then routes back to agent
         """
         last_msg = state["messages"][-1]
         approved = interrupt({"pending_tool_calls": last_msg.tool_calls})
@@ -95,12 +94,12 @@ def build_graph(
                 )
                 for tc in last_msg.tool_calls
             ]
-            return {"messages": rejection_messages, "__approved": False}
+            return {"messages": rejection_messages, "approved": False}
             
-        return {"__approved": True}
+        return {"approved": True}
 
     def approval_router(state: AgentState) -> str:
-        return "tools" if state.get("__approved", False) else "agent"
+        return "tools" if state.get("approved", False) else "agent"
 
     graph = StateGraph(AgentState)
     graph.add_node("agent", agent_node)
@@ -119,10 +118,7 @@ def build_graph(
                 {"tools": "tools", "agent": "agent"}
             )
             graph.add_edge("tools", "agent")
-            return graph.compile(
-                checkpointer=checkpointer,
-                interrupt_before=["human_approval"],
-            )
+            return graph.compile(checkpointer=checkpointer)
         else:
             graph.add_conditional_edges("agent", tools_condition, {"tools": "tools", "__end__": END})
             graph.add_edge("tools", "agent")

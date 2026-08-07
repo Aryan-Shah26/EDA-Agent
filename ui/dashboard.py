@@ -20,6 +20,7 @@ from src.target_analysis.health_audit import audit_target_health
 from src.tools.registry import REGISTRY, ProcessCost
 from src.tools.scheduler import run_selected
 from src.agent.llm_router import get_llm
+from src.multimodal.vision import describe_image, attach_image_context, build_groq_vision_fn
 from .render import render_result
 from src.tools.builtin_processes import run_automl_suite
 
@@ -177,6 +178,45 @@ def render_data_profile_tab():
                 st.session_state.domain_context_loaded = True
                 st.session_state.loaded_doc_name = uploaded_doc.name
                 st.success(f"Successfully mapped context for {len(mappings)} columns!")
+
+    # --- Image Context Upload (uses multimodal/vision.py) ---
+    if os.getenv("GROQ_API_KEY"):
+        st.divider()
+        st.markdown("#### Visual Context Injection")
+        st.caption("Upload chart screenshots, ER diagrams, or schema images. "
+                   "The vision model describes them, and the description is stored as "
+                   "text context for the agent.")
+
+        uploaded_img = st.file_uploader(
+            "Upload Image (.png, .jpg, .jpeg)",
+            type=["png", "jpg", "jpeg"],
+            key="vision_img_uploader",
+        )
+
+        if uploaded_img is not None:
+            img_key = f"_vision_done_{uploaded_img.name}_{uploaded_img.size}"
+            if not st.session_state.get(img_key, False):
+                import tempfile as _tf
+                with _tf.NamedTemporaryFile(delete=False, suffix=os.path.splitext(uploaded_img.name)[1]) as tmp:
+                    tmp.write(uploaded_img.getbuffer())
+                    tmp_path = tmp.name
+
+                with st.spinner("Analyzing image with vision model…"):
+                    try:
+                        vision_llm = get_llm("vision")
+                        vision_fn = build_groq_vision_fn(vision_llm)
+                        mime = f"image/{uploaded_img.name.rsplit('.', 1)[-1].lower()}"
+                        if mime == "image/jpg":
+                            mime = "image/jpeg"
+                        description = describe_image(tmp_path, vision_fn, mime_type=mime)
+                        attach_image_context(dco, description, label=uploaded_img.name)
+                        st.session_state[img_key] = True
+                        st.success(f"Image described and context stored for **{uploaded_img.name}**")
+                        st.info(f"**Vision description:** {description}")
+                    except Exception as e:
+                        st.error(f"Vision analysis failed: {e}")
+            else:
+                st.info(f"Image **{uploaded_img.name}** already processed.")
 
 
 def render_target_tab():

@@ -7,10 +7,8 @@ without a UI at all.
 """
 import pandas as pd
 import numpy as np
-import streamlit as st
 import json
 
-from src.agent.llm_router import get_llm
 from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.linear_model import LogisticRegression, Ridge
@@ -81,48 +79,6 @@ def distribution_summary(dco: DataContextObject, **_):
             result[col] = {"kind": "bar", "labels": vc.index.astype(str).tolist(), "values": vc.values.tolist()}
     return {"type": "multi_chart", "data": result}
 
-
-# @process(
-#     name="outlier_detection",
-#     description="Tiered outlier detection: Isolation Forest + mutual-information scoring on numeric columns (sample-based).",
-#     cost=ProcessCost.FREE,
-#     category="model_suggestion",
-# )
-# def outlier_detection(dco: DataContextObject, **_):
-#     """
-#     Two-stage outlier detection on the reservoir sample:
-#       1. Isolation Forest flags which ROWS are outliers (unsupervised,
-#          works without knowing what "normal" looks like ahead of time).
-#       2. Mutual information between each numeric COLUMN and the binary
-#          outlier flag ranks which columns actually drive those flags -
-#          this is what makes the result actionable ("amount and tenure
-#          explain most outliers") instead of just a count.
-#     Returns early with a note if there's too little numeric data, or if
-#     every row (or no row) was flagged - MI is undefined/meaningless then.
-#     """
-#     from sklearn.ensemble import IsolationForest
-#     from sklearn.feature_selection import mutual_info_classif
-
-#     df = _load_sample(dco)
-#     numeric = df.select_dtypes(include="number").dropna(axis=1, how="all")
-#     if numeric.shape[1] == 0 or len(numeric) < 20:
-#         return {"type": "table", "data": [], "note": "insufficient numeric data for outlier detection"}
-
-#     filled = numeric.fillna(numeric.median())
-#     iso = IsolationForest(contamination="auto", random_state=42)
-#     is_outlier = (iso.fit_predict(filled) == -1).astype(int)
-
-#     if is_outlier.sum() == 0 or is_outlier.sum() == len(is_outlier):
-#         return {"type": "table", "outlier_count": int(is_outlier.sum()), "outlier_pct": round(float(is_outlier.mean()), 4), "top_contributing_columns": []}
-
-#     mi = mutual_info_classif(filled, is_outlier, random_state=42)
-#     contributors = sorted(zip(filled.columns, mi), key=lambda x: x[1], reverse=True)
-#     return {
-#         "type": "table",
-#         "outlier_count": int(is_outlier.sum()),
-#         "outlier_pct": round(float(is_outlier.mean()), 4),
-#         "top_contributing_columns": [{"column": c, "mutual_info": round(float(m), 4)} for c, m in contributors[:10]],
-#     }
 
 @process(
     name="target_correlation_rank",
@@ -252,56 +208,6 @@ def data_cleaning_plan(dco: DataContextObject, **_):
         
     return {"type": "table", "data": plan}
 
-
-# @process(
-#     name="univariate_outlier_fences",
-#     description="Calculates IQR fences for numeric columns and recommends capping (Winsorization) vs. dropping.",
-#     cost=ProcessCost.FREE,
-#     category="statistic",
-# )
-# def univariate_outlier_fences(dco: DataContextObject, **_):
-#     df = _load_sample(dco)
-#     numeric_cols = df.select_dtypes(include="number").columns
-    
-#     OUTLIER_DROP_MAX_PCT = 0.02 # From V2 config
-    
-#     results = []
-#     for col in numeric_cols:
-#         series = df[col].dropna()
-#         if len(series) < 20:
-#             continue
-            
-#         q1 = series.quantile(0.25)
-#         q3 = series.quantile(0.75)
-#         iqr = q3 - q1
-#         lower_fence = q1 - 1.5 * iqr
-#         upper_fence = q3 + 1.5 * iqr
-        
-#         # Count outliers in the sample
-#         outliers = series[(series < lower_fence) | (series > upper_fence)]
-#         outlier_count = len(outliers)
-#         outlier_pct = outlier_count / len(series)
-        
-#         if outlier_count == 0:
-#             continue
-            
-#         action = "Drop Rows" if outlier_pct <= OUTLIER_DROP_MAX_PCT else "Cap (Winsorize)"
-#         reason = f"Outliers make up {outlier_pct:.2%} of data. " + \
-#                  ("Safe to drop." if action == "Drop Rows" else "Too many to drop; capping is safer.")
-        
-#         results.append({
-#             "Column": col,
-#             "Lower Fence": round(lower_fence, 4),
-#             "Upper Fence": round(upper_fence, 4),
-#             "Outlier Count (Sample)": outlier_count,
-#             "Recommended Action": action,
-#             "Reason": reason
-#         })
-        
-#     if not results:
-#         return {"type": "table", "data": [], "note": "No univariate IQR outliers detected in the numeric columns."}
-        
-#     return {"type": "table", "data": results}
 
 
 @process(
@@ -504,10 +410,10 @@ def run_automl_suite(dco: DataContextObject, **_):
 @process(
     name="analyze_outliers_smart",
     description="Uses LLM reasoning combined with statistical IQR fences to determine safe outlier handling strategies.",
-    cost=ProcessCost.FREE, # Update to ProcessCost.LLM if you have a cost tracking system
+    cost=ProcessCost.LLM,
     category="model_suggestion"
 )
-def analyze_outliers_smart(dco: DataContextObject, **_):
+def analyze_outliers_smart(dco: DataContextObject, llm_fn=None, **_):
     df = _load_sample(dco)
     protected_target = dco.target.column if dco.target and dco.target.confirmed_by_user else None
     
@@ -543,7 +449,6 @@ def analyze_outliers_smart(dco: DataContextObject, **_):
     if not stats_payload:
         return {"type": "text", "data": "No significant outliers detected in continuous numeric columns."}
 
-    # 2. The Brain: Batched LLM Prompting
     # 2. The Brain: Batched LLM Prompting with STRICT Context Prioritization
     prompt = f"""
     You are an Expert Data Scientist analyzing dataset outliers.
@@ -568,9 +473,11 @@ def analyze_outliers_smart(dco: DataContextObject, **_):
     """
     
     # 3. Execute and Parse
+    if llm_fn is None:
+        return {"type": "text", "data": "Requires a valid GROQ_API_KEY to run."}
+
     try:
-        fast_llm = st.session_state.get("_test_fast_llm_override") or get_llm("fast")
-        response = fast_llm.invoke(prompt).content.strip()
+        response = llm_fn(prompt).strip()
         
         # Clean markdown formatting if present
         if "```json" in response:

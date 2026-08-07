@@ -33,7 +33,6 @@ class MemoryConfig:
 
 @dataclass
 class SandboxConfig:
-    # NOT YET WIRED IN (sandbox.py not built) - placeholders for when it is.
     max_cpu_seconds: int = 10
     max_memory_mb: int = 512
     timeout_seconds: int = 15

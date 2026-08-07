@@ -12,3 +12,6 @@ from .tools import builtin_processes  # noqa: F401
 from .tools import context_lookup     # noqa: F401
 from .feature_model import feature_engineering  # noqa: F401
 from .feature_model import model_selection      # noqa: F401
+from .target_analysis import detector       # noqa: F401
+from .target_analysis import health_audit   # noqa: F401
+

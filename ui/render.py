@@ -41,8 +41,6 @@ def render_result(name: str, result):
         _render_multi_chart(result)
     elif rtype == "multi_chart_grouped":         
         _render_multi_chart_grouped(result)      
-    elif rtype == "text":
-        st.write(result.get("data", ""))
     elif rtype == "altair_boxplots":
         _render_altair_boxplots(result)
     elif rtype == "null_matrix":

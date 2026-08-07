@@ -16,7 +16,7 @@ operations should go through profiler.query_full_data(), not here.
 import ast
 import json
 import os
-import psutil
+
 import subprocess
 import sys
 import uuid
@@ -51,6 +51,16 @@ with open(code_path) as f:
     user_code = f.read()
 
 df = pd.read_parquet(sample_path)
+
+# Safe import wrapper: only allows the same modules the AST validator permits
+_REAL_IMPORT = __builtins__.__import__ if hasattr(__builtins__, "__import__") else __import__
+_ALLOWED_IMPORTS = {"pandas", "numpy", "math", "statistics", "json", "datetime", "re", "itertools", "collections"}
+def _safe_import(name, *args, **kwargs):
+    root = name.split(".")[0]
+    if root not in _ALLOWED_IMPORTS:
+        raise ImportError(f"Import of '{root}' is not allowed in sandbox")
+    return _REAL_IMPORT(name, *args, **kwargs)
+
 safe_builtins = {
     "len": len, "range": range, "list": list, "dict": dict, "set": set,
     "tuple": tuple, "sum": sum, "min": min, "max": max, "sorted": sorted,
@@ -58,6 +68,7 @@ safe_builtins = {
     "abs": abs, "round": round, "int": int, "float": float, "str": str,
     "bool": bool, "print": print, "isinstance": isinstance,
     "Exception": Exception, "ValueError": ValueError, "TypeError": TypeError, "KeyError": KeyError,
+    "__import__": _safe_import,
 }
 safe_globals = {"__builtins__": safe_builtins, "pd": pd, "np": np, "df": df}
 
@@ -65,7 +76,7 @@ try:
     exec(compile(user_code, "<sandboxed_code>", "exec"), safe_globals)
     result = safe_globals.get("result")
     
-    # FIX 1: Protect against massive dataframes blowing up the JSON payload
+    # Protect against massive dataframes blowing up the JSON payload
     if hasattr(result, "head"):
         # If it's a Pandas object, only return the top 50 rows
         result = result.head(50).to_dict()
@@ -119,6 +130,8 @@ def _limit_resources():
     """preexec_fn for the sandbox subprocess: kernel-enforced CPU time and
     address-space ceilings (POSIX only) - a runaway loop or allocation gets
     killed by the OS, not just slowed down by Python-level bookkeeping."""
+    if resource is None:
+        return  # Windows: no kernel-level resource limits available
     cfg = CONFIG.sandbox
     resource.setrlimit(resource.RLIMIT_CPU, (cfg.max_cpu_seconds, cfg.max_cpu_seconds))
     mem_bytes = cfg.max_memory_mb * 1024 * 1024
@@ -153,8 +166,13 @@ def run_sandboxed(code: str, dco, scratch_dir: str = None) -> dict:
     with open(runner_path, "w") as f:
         f.write(RUNNER_SCRIPT)
 
+    # Minimal allowlisted environment - do NOT inherit the full host env
+    # (which includes secrets like GROQ_API_KEY)
     env = {
-        **os.environ,
+        "PATH": os.environ.get("PATH", ""),
+        "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
+        "TEMP": os.environ.get("TEMP", ""),
+        "TMP": os.environ.get("TMP", ""),
         "SANDBOX_SAMPLE_PATH": dco.reservoir_sample_path,
         "SANDBOX_OUTPUT_PATH": output_path,
         "SANDBOX_CODE_PATH": code_path,
