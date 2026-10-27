@@ -7,18 +7,18 @@ registers uniform `{"error": ...}` handlers, and, when a built frontend exists,
 serves `web/dist` at `/` after the API routers so `/api/*` always wins.
 """
 import logging
-from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
-from langchain_core.language_models.chat_models import BaseChatModel
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api.encoding import SafeJSONResponse
+from api.llm import LLMFactory
 from api.routes import dataset as dataset_routes
+from api.routes import processes as processes_routes
 from api.routes import sessions as sessions_routes
 from api.routes import target as target_routes
 from api.sessions import SessionNotFound, SessionStore
@@ -32,7 +32,7 @@ WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 
 def create_app(
     store: SessionStore | None = None,
-    llm_factory: Callable[[str], BaseChatModel] | None = None,
+    llm_factory: LLMFactory | None = None,
     checkpointer: BaseCheckpointSaver | None = None,
 ) -> FastAPI:
     app = FastAPI(title="EDA Agent API", default_response_class=SafeJSONResponse)
@@ -63,6 +63,7 @@ def create_app(
     app.include_router(sessions_routes.router)
     app.include_router(dataset_routes.router)
     app.include_router(target_routes.router)
+    app.include_router(processes_routes.router)
 
     if (WEB_DIST / "index.html").is_file():
         app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")

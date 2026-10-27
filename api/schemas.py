@@ -76,3 +76,17 @@ class TargetConfirmed(BaseModel):
     problem_type: str
     health: dict[str, Any]
     class_counts: dict[str, int] | None      # classification only; keys stringified
+
+
+class ProcessOut(BaseModel):
+    name: str
+    description: str
+    cost: str                                # "free" | "llm" | "network"
+    category: str
+    requires_target: bool
+    available: bool
+    unavailable_reason: str | None
+
+
+class RunIn(BaseModel):
+    processes: list[str]
