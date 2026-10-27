@@ -1,4 +1,6 @@
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
+import { AnalysesTab } from "@/pages/AnalysesTab"
+import { AutomlTab } from "@/pages/AutomlTab"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { type Tab, useSession } from "@/stores/session"
 
@@ -10,7 +12,12 @@ const TABS: { value: Tab; label: string }[] = [
   { value: "feed", label: "Agent feed" },
 ]
 
-/** Chat on the left, canvas tabs on the right. Panel contents arrive in Tasks 15-18. */
+const PANELS: Partial<Record<Tab, React.ReactNode>> = {
+  analyses: <AnalysesTab />,
+  automl: <AutomlTab />,
+}
+
+/** Chat on the left, canvas tabs on the right. Remaining panel contents arrive in Tasks 16-18. */
 export function Workspace() {
   const activeTab = useSession((s) => s.activeTab)
   const setTab = useSession((s) => s.setTab)
@@ -41,7 +48,7 @@ export function Workspace() {
           </TabsList>
           {TABS.map((t) => (
             <TabsContent key={t.value} value={t.value} className="overflow-auto p-4 text-sm text-muted-foreground">
-              {t.label}
+              {PANELS[t.value] ?? t.label}
             </TabsContent>
           ))}
         </Tabs>

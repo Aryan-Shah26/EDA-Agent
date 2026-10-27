@@ -9,7 +9,7 @@
 import { toast } from "sonner";
 import { create } from "zustand";
 import { ApiError, api } from "@/api/client";
-import type { ChatHistory, DatasetProfile, ProcessInfo, ProcessResult, Settings } from "@/api/types";
+import type { ChatHistory, DatasetProfile, ProcessInfo, ProcessOutcome, Settings } from "@/api/types";
 import { type ChatState, initialChatState } from "./chatReducer";
 
 export type Tab = "overview" | "target" | "analyses" | "automl" | "feed";
@@ -27,7 +27,7 @@ interface SessionState {
   loading: boolean;
   profile: DatasetProfile | null;
   processes: ProcessInfo[];
-  results: Record<string, ProcessResult>;
+  results: Record<string, ProcessOutcome>;
   settings: Settings;
   activeTab: Tab;
   chat: ChatState;
@@ -40,6 +40,8 @@ interface SessionState {
   updateSettings: (partial: Partial<Settings>) => Promise<void>;
   /** Register a request/stream controller so a dataset change can abort it. */
   track: (controller: AbortController) => void;
+  /** Drop a controller whose request has finished so the set doesn't grow. */
+  untrack: (controller: AbortController) => void;
   resetForNewDataset: () => void;
 }
 
@@ -210,6 +212,14 @@ export const useSession = create<SessionState>()((set, get) => {
 
     track(controller) {
       set((s) => ({ controllers: new Set(s.controllers).add(controller) }));
+    },
+
+    untrack(controller) {
+      set((s) => {
+        const controllers = new Set(s.controllers);
+        controllers.delete(controller);
+        return { controllers };
+      });
     },
 
     resetForNewDataset() {

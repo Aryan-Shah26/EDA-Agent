@@ -106,6 +106,9 @@ export interface ProcessResult {
   [k: string]: unknown;
 }
 
+/** What the session store holds per process: a result, or the message of a failed run. */
+export type ProcessOutcome = ProcessResult | { error: string };
+
 export type FeedStatus = "running" | "done" | "error" | "rejected";
 
 export interface FeedCard {

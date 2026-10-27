@@ -31,7 +31,7 @@ export interface ResultCardProps {
   id?: string
 }
 
-const COST_BADGE: Record<ProcessCost, { label: string; className: string }> = {
+export const COST_BADGE: Record<ProcessCost, { label: string; className: string }> = {
   free: { label: "Free", className: "text-success border-success/30" },
   llm: { label: "LLM", className: "text-series-2 border-series-2/30" },
   network: { label: "Network", className: "text-warning border-warning/30" },

@@ -145,6 +145,16 @@ describe("resetForNewDataset", () => {
     expect(useSession.getState().controllers.size).toBe(0);
   });
 
+  it("untrack removes a finished controller so it is no longer aborted", () => {
+    const c = new AbortController();
+    useSession.getState().track(c);
+
+    useSession.getState().untrack(c);
+    useSession.getState().resetForNewDataset();
+
+    expect(c.signal.aborted).toBe(false);
+  });
+
   it("clears profile, results and chat", () => {
     useSession.setState({ profile, results: { a: { type: "t" } } });
 
