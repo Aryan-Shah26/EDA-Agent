@@ -15,8 +15,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from langchain_core.language_models.chat_models import BaseChatModel
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api.encoding import SafeJSONResponse
+from api.routes import dataset as dataset_routes
 from api.routes import sessions as sessions_routes
 from api.sessions import SessionNotFound, SessionStore
 from src.agent.checkpointer import get_checkpointer
@@ -47,12 +49,18 @@ def create_app(
         message = errors[0]["msg"] if errors else "Invalid request"
         return SafeJSONResponse({"error": message}, status_code=422)
 
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request: Request, exc: StarletteHTTPException):
+        # Covers HTTPException raised by routes and Starlette's own 404/405s.
+        return SafeJSONResponse({"error": exc.detail}, status_code=exc.status_code)
+
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception):
         logger.exception("Unhandled error on %s %s", request.method, request.url.path)
         return SafeJSONResponse({"error": "Something went wrong on the server"}, status_code=500)
 
     app.include_router(sessions_routes.router)
+    app.include_router(dataset_routes.router)
 
     if (WEB_DIST / "index.html").is_file():
         app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")

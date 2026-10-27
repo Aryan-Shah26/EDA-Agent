@@ -1,4 +1,6 @@
 """Pydantic request/response models for the API."""
+from typing import Any
+
 from pydantic import BaseModel
 
 
@@ -15,3 +17,44 @@ class SettingsIn(BaseModel):
 class SettingsOut(BaseModel):
     enable_sandbox: bool
     enable_hitl: bool
+
+
+class ColumnProfileOut(BaseModel):
+    """Mirrors `ingestion.data_context.ColumnProfile`."""
+    name: str
+    dtype: str
+    null_count: int
+    null_pct: float
+    distinct_count: int | None
+    distinct_is_approx: bool
+    min_val: Any = None
+    max_val: Any = None
+    mean: float | None
+    std: float | None
+    skew: float | None
+    description: str
+
+
+class FlagOut(BaseModel):
+    code: str
+    severity: str
+    message: str
+    column: str | None
+
+
+class TargetStatusOut(BaseModel):
+    column: str | None
+    confirmed_by_user: bool
+    candidates: list[dict[str, Any]]
+    health: dict[str, Any] | None
+
+
+class DatasetProfile(BaseModel):
+    source_name: str
+    n_rows: int | None
+    n_cols: int
+    columns: list[ColumnProfileOut]
+    flags: list[FlagOut]
+    preview: list[dict[str, Any]]            # first 10 rows of the reservoir sample
+    optimization_hints: dict[str, str]       # column -> hint ("-" when none applies)
+    target: TargetStatusOut
