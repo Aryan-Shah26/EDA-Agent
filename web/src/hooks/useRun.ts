@@ -5,71 +5,58 @@
  * The stream's controller is tracked, so a dataset change aborts it, and every event
  * also checks the `generation` the run started under: anything that lands after the
  * dataset changed is dropped rather than written into the new dataset's results.
- * A result is deleted before being re-added so the store's key order is completion
- * order, which is how the cards are listed. `running` is local to the caller: it
- * drives skeleton cards for names whose result has not arrived yet.
+ * In-flight names live in the store (not component state), so the skeletons and the
+ * disabled Run buttons survive the tab or segment that started the run unmounting,
+ * and a name already running is never posted twice (no double-click or tab-return
+ * duplicate of an expensive run). A run only clears the names it still owns.
  */
-import { useCallback, useState } from "react"
+import { useCallback } from "react"
 import { toast } from "sonner"
 import { streamPost } from "@/api/sse"
-import type { ProcessOutcome, RunEvent } from "@/api/types"
+import type { RunEvent } from "@/api/types"
 import { useSession } from "@/stores/session"
 
-function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
-  const { [key]: _dropped, ...rest } = record
-  return rest
-}
-
-function putResult(name: string, outcome: ProcessOutcome): void {
-  useSession.setState((s) => ({ results: { ...withoutKey(s.results, name), [name]: outcome } }))
-}
-
 export function useRun(): { run: (names: string[]) => Promise<void>; running: Set<string> } {
-  const [running, setRunning] = useState<Set<string>>(() => new Set())
+  const running = useSession((s) => s.running)
 
-  const finish = useCallback((names: Iterable<string>) => {
-    setRunning((prev) => {
-      const next = new Set(prev)
-      for (const n of names) next.delete(n)
-      return next
-    })
+  const run = useCallback(async (requested: string[]) => {
+    const { sid, generation, track, untrack, markRunning, markDone, recordResult } = useSession.getState()
+    const names = requested.filter((n) => !useSession.getState().running.has(n))
+    if (!sid || names.length === 0) return
+
+    const controller = new AbortController()
+    track(controller)
+    markRunning(names)
+    const pending = new Set(names)
+    const stale = () => useSession.getState().generation !== generation
+
+    try {
+      await streamPost<RunEvent>(
+        `/api/sessions/${encodeURIComponent(sid)}/runs`,
+        { processes: names },
+        (e) => {
+          if (stale()) return
+          if (e.event === "process_result") {
+            recordResult(e.name, e.result, e.duration_ms)
+          } else if (e.event === "process_error") {
+            recordResult(e.name, { error: e.message })
+          } else {
+            return
+          }
+          pending.delete(e.name)
+          markDone([e.name])
+        },
+        controller.signal,
+      )
+    } catch (e) {
+      if (!stale()) toast.error(e instanceof Error ? e.message : "The run failed")
+    } finally {
+      untrack(controller)
+      // After a dataset change the store already cleared `running`; touching it would
+      // wrongly clear a newer run's names.
+      if (!stale()) markDone(pending)
+    }
   }, [])
-
-  const run = useCallback(
-    async (names: string[]) => {
-      const { sid, generation, track, untrack } = useSession.getState()
-      if (!sid || names.length === 0) return
-
-      const controller = new AbortController()
-      track(controller)
-      setRunning((prev) => new Set([...prev, ...names]))
-      const stale = () => useSession.getState().generation !== generation
-
-      try {
-        await streamPost<RunEvent>(
-          `/api/sessions/${encodeURIComponent(sid)}/runs`,
-          { processes: names },
-          (e) => {
-            if (stale()) return
-            if (e.event === "process_result") {
-              putResult(e.name, e.result)
-              finish([e.name])
-            } else if (e.event === "process_error") {
-              putResult(e.name, { error: e.message })
-              finish([e.name])
-            }
-          },
-          controller.signal,
-        )
-      } catch (e) {
-        if (!stale()) toast.error(e instanceof Error ? e.message : "The run failed")
-      } finally {
-        untrack(controller)
-        finish(names)
-      }
-    },
-    [finish],
-  )
 
   return { run, running }
 }

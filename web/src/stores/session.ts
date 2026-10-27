@@ -28,6 +28,10 @@ interface SessionState {
   profile: DatasetProfile | null;
   processes: ProcessInfo[];
   results: Record<string, ProcessOutcome>;
+  /** Server-reported run time per process, known only for results produced in this page load. */
+  durations: Record<string, number>;
+  /** Process names with a run in flight; lives here so it survives tab/segment unmounts. */
+  running: Set<string>;
   settings: Settings;
   activeTab: Tab;
   chat: ChatState;
@@ -42,6 +46,10 @@ interface SessionState {
   track: (controller: AbortController) => void;
   /** Drop a controller whose request has finished so the set doesn't grow. */
   untrack: (controller: AbortController) => void;
+  markRunning: (names: Iterable<string>) => void;
+  markDone: (names: Iterable<string>) => void;
+  /** Store a result (or error) last in `results` so key order is completion order. */
+  recordResult: (name: string, outcome: ProcessOutcome, durationMs?: number) => void;
   resetForNewDataset: () => void;
 }
 
@@ -140,6 +148,8 @@ export const useSession = create<SessionState>()((set, get) => {
     profile: null,
     processes: [],
     results: {},
+    durations: {},
+    running: new Set(),
     settings: DEFAULT_SETTINGS,
     activeTab: "overview",
     chat: initialChatState,
@@ -222,6 +232,29 @@ export const useSession = create<SessionState>()((set, get) => {
       });
     },
 
+    markRunning(names) {
+      set((s) => ({ running: new Set([...s.running, ...names]) }));
+    },
+
+    markDone(names) {
+      set((s) => {
+        const running = new Set(s.running);
+        for (const n of names) running.delete(n);
+        return { running };
+      });
+    },
+
+    recordResult(name, outcome, durationMs) {
+      set((s) => {
+        const { [name]: _old, ...results } = s.results;
+        const { [name]: _oldMs, ...durations } = s.durations;
+        return {
+          results: { ...results, [name]: outcome },
+          durations: durationMs === undefined ? durations : { ...durations, [name]: durationMs },
+        };
+      });
+    },
+
     resetForNewDataset() {
       for (const c of get().controllers) c.abort();
       set((s) => ({
@@ -229,6 +262,8 @@ export const useSession = create<SessionState>()((set, get) => {
         controllers: new Set(),
         profile: null,
         results: {},
+        durations: {},
+        running: new Set(),
         chat: initialChatState,
         activeTab: "overview",
       }));

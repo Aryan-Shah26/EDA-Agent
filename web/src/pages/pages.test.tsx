@@ -103,4 +103,38 @@ describe("AutomlTab", () => {
     expect(await screen.findByText("Leaderboard ready")).toBeInTheDocument()
     expect(screen.getByText("Sample-based baseline")).toBeInTheDocument()
   })
+
+  it("still shows a run in flight, with the button disabled, after remounting the tab", async () => {
+    streamPostMock.mockImplementation(() => new Promise<void>(() => {}))
+    useSession.setState({ profile: profileWith(true) })
+    const user = userEvent.setup()
+    const first = render(<AutomlTab />)
+    await user.click(screen.getByRole("button", { name: "Run AutoML" }))
+
+    first.unmount()
+    render(<AutomlTab />)
+
+    expect(screen.getByRole("status", { name: "Running Run automl suite" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Run AutoML" })).toBeDisabled()
+    expect(streamPostMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows the duration on the card", async () => {
+    streamPostMock.mockImplementation(async (_url, _body, onEvent) => {
+      onEvent({
+        event: "process_result",
+        name: "run_automl_suite",
+        result: { type: "text", data: "Leaderboard ready" },
+        duration_ms: 2400,
+      } as never)
+      onEvent({ event: "done" } as never)
+    })
+    useSession.setState({ profile: profileWith(true) })
+    const user = userEvent.setup()
+    render(<AutomlTab />)
+
+    await user.click(screen.getByRole("button", { name: "Run AutoML" }))
+
+    expect(await screen.findByText("2.4 s")).toBeInTheDocument()
+  })
 })

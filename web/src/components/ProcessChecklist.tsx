@@ -70,6 +70,7 @@ function SkeletonCard({ name }: { name: string }) {
 export function ProcessChecklist({ filter, runLabel = "Run selected" }: ProcessChecklistProps) {
   const processes = useSession((s) => s.processes)
   const results = useSession((s) => s.results)
+  const durations = useSession((s) => s.durations)
   const { run, running } = useRun()
   // Only the user's explicit toggles are stored; everything else follows `defaultChecked`.
   const [overrides, setOverrides] = useState<Record<string, boolean>>({})
@@ -78,6 +79,7 @@ export function ProcessChecklist({ filter, runLabel = "Run selected" }: ProcessC
   const byName = new Map(shown.map((p) => [p.name, p]))
   const isChecked = (p: ProcessInfo) => p.available && (overrides[p.name] ?? defaultChecked(p))
   const selected = shown.filter(isChecked).map((p) => p.name)
+  const selectionRunning = selected.some((name) => running.has(name))
   const runningShown = shown.filter((p) => running.has(p.name)).map((p) => p.name)
   const finished = Object.keys(results).filter((name) => byName.has(name) && !running.has(name))
 
@@ -96,7 +98,7 @@ export function ProcessChecklist({ filter, runLabel = "Run selected" }: ProcessC
         </div>
       </TooltipProvider>
       <div>
-        <Button size="sm" disabled={selected.length === 0} onClick={() => void run(selected)}>
+        <Button size="sm" disabled={selected.length === 0 || selectionRunning} onClick={() => void run(selected)}>
           <PlayIcon />
           {runLabel}
         </Button>
@@ -107,7 +109,13 @@ export function ProcessChecklist({ filter, runLabel = "Run selected" }: ProcessC
             <SkeletonCard key={name} name={name} />
           ))}
           {finished.map((name) => (
-            <ResultCard key={name} title={humanize(name)} result={results[name]} cost={byName.get(name)?.cost} />
+            <ResultCard
+              key={name}
+              title={humanize(name)}
+              result={results[name]}
+              cost={byName.get(name)?.cost}
+              durationMs={durations[name]}
+            />
           ))}
         </div>
       )}

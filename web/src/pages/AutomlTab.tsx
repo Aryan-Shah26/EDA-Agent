@@ -18,6 +18,7 @@ export function AutomlTab() {
   const target = useSession((s) => s.profile?.target)
   const info = useSession((s) => s.processes.find((p) => p.name === PROCESS))
   const result = useSession((s) => s.results[PROCESS])
+  const durationMs = useSession((s) => s.durations[PROCESS])
   const { run, running } = useRun()
 
   if (!target?.column || !target.confirmed_by_user) {
@@ -44,7 +45,13 @@ export function AutomlTab() {
         </div>
       )}
       {!busy && result && (
-        <ResultCard title={humanize(PROCESS)} result={result} cost={info?.cost} badge="Sample-based baseline" />
+        <ResultCard
+          title={humanize(PROCESS)}
+          result={result}
+          cost={info?.cost}
+          durationMs={durationMs}
+          badge="Sample-based baseline"
+        />
       )}
     </div>
   )

@@ -223,4 +223,73 @@ describe("ProcessChecklist", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Unknown process: nope"))
     expect(screen.queryByRole("status", { name: /Running/ })).not.toBeInTheDocument()
   })
+
+  it("posts once on a double-click and keeps Run disabled while the selection runs", async () => {
+    controlledStream()
+    const user = userEvent.setup()
+    render(<ProcessChecklist filter={() => true} />)
+
+    await user.dblClick(screen.getByRole("button", { name: "Run selected" }))
+
+    expect(streamPostMock).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole("button", { name: "Run selected" })).toBeDisabled()
+  })
+
+  it("keeps showing a run in flight after the checklist unmounts and remounts", async () => {
+    controlledStream()
+    const user = userEvent.setup()
+    const first = render(<ProcessChecklist filter={() => true} />)
+    await user.click(screen.getByRole("button", { name: "Run selected" }))
+
+    first.unmount()
+    render(<ProcessChecklist filter={() => true} />)
+
+    expect(screen.getByRole("status", { name: "Running Missingness report" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Run selected" })).toBeDisabled()
+  })
+
+  it("shows the run duration in the card header after a result", async () => {
+    const stream = controlledStream()
+    const user = userEvent.setup()
+    render(<ProcessChecklist filter={() => true} />)
+
+    await user.click(screen.getByRole("button", { name: "Run selected" }))
+    await stream.emit({
+      event: "process_result",
+      name: "missingness_report",
+      result: textResult("ok"),
+      duration_ms: 1500,
+    })
+    await stream.finish()
+
+    expect(screen.getByText("1.5 s")).toBeInTheDocument()
+  })
+
+  it("omits the duration for results that came from the server", () => {
+    useSession.setState({ results: { missingness_report: textResult("rehydrated") } })
+    render(<ProcessChecklist filter={() => true} />)
+
+    expect(screen.getByText("rehydrated")).toBeInTheDocument()
+    expect(screen.queryByText(/\d (ms|s)$/)).not.toBeInTheDocument()
+  })
+
+  it("a run from before a dataset change does not clear a newer run's names", async () => {
+    const old = controlledStream()
+    const user = userEvent.setup()
+    render(<ProcessChecklist filter={() => true} />)
+    await user.click(screen.getByRole("button", { name: "Run selected" }))
+
+    act(() => useSession.getState().resetForNewDataset())
+    expect(useSession.getState().running.size).toBe(0)
+    act(() => useSession.setState({ sid: "s2", processes }))
+    const second = controlledStream()
+    await user.click(screen.getByRole("button", { name: "Run selected" }))
+    expect(useSession.getState().running.has("missingness_report")).toBe(true)
+
+    // The first stream settles late (it was aborted); the new run must stay in flight.
+    await old.finish()
+    expect(useSession.getState().running.has("missingness_report")).toBe(true)
+    await second.finish()
+    expect(useSession.getState().running.size).toBe(0)
+  })
 })
