@@ -1,0 +1,1 @@
+{"type": "table", "data": [{"Feature": "support_tickets", "Correlation": 0.1867}, {"Feature": "satisfaction_score", "Correlation": -0.1309}, {"Feature": "tenure_months", "Correlation": -0.0466}, {"Feature": "last_login_days", "Correlation": 0.0167}, {"Feature": "referrals", "Correlation": 0.0166}, {"Feature": "monthly_spend", "Correlation": -0.0072}]}
