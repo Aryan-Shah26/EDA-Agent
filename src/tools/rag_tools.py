@@ -1,15 +1,24 @@
 import re
 import json
+from typing import Callable, Optional
 from traccia import observe
 
-@observe(skip_args=["text_content"])
-def parse_domain_dictionary(text_content: str, columns: list) -> dict:
+@observe(skip_args=["text_content", "llm_fn"])
+def parse_domain_dictionary(
+    text_content: str,
+    columns: list,
+    llm_fn: Optional[Callable[[str], str]] = None,
+) -> dict:
     """
     Uses a fast LLM pass to map an uploaded text data dictionary 
     to the specific columns present in our dataset.
+
+    llm_fn (prompt -> text) is injectable; by default the "fast" router model is used.
     """
-    from src.agent.llm_router import get_llm
-    
+    if llm_fn is None:
+        from src.agent.llm_router import get_llm
+        llm_fn = lambda prompt: get_llm("fast").invoke(prompt).content
+
     prompt = f"""
     You are given a raw text data dictionary/domain context document and a list of columns from a dataset.
     Match each column to its definition or relevant context found in the text.
@@ -29,8 +38,7 @@ def parse_domain_dictionary(text_content: str, columns: list) -> dict:
     """
     
     try:
-        fast_llm = get_llm("fast")
-        response = fast_llm.invoke(prompt).content.strip()
+        response = llm_fn(prompt).strip()
         
         # Clean up markdown code blocks if present
         if "```json" in response:

@@ -19,7 +19,7 @@ from sse_starlette.sse import EventSourceResponse
 
 import src.bootstrap  # noqa: F401  (registers every built-in process)
 from api.encoding import SafeJSONResponse, sse
-from api.llm import LLMFactory, default_llm_factory, llm_available, make_llm_fn
+from api.llm import LLMFactory, make_llm_fn, request_llm_factory
 from api.routes.sessions import get_session
 from api.schemas import ProcessOut, RunIn
 from api.sessions import Session
@@ -38,17 +38,9 @@ def _require_dataset(session: Session) -> None:
         raise HTTPException(404, "No dataset loaded")
 
 
-def _llm_factory(request: Request) -> LLMFactory | None:
-    """The injected factory, else the Groq router when a key (or fake mode) exists."""
-    explicit = request.app.state.llm_factory
-    if explicit is not None:
-        return explicit
-    return default_llm_factory if llm_available() else None
-
-
 @router.get("/processes")
 def list_processes(request: Request) -> list[ProcessOut]:
-    llm_ok = _llm_factory(request) is not None
+    llm_ok = request_llm_factory(request) is not None
     out = []
     for spec in REGISTRY.list():
         reason = None
@@ -71,7 +63,7 @@ def start_run(body: RunIn, request: Request, session: Session = Depends(get_sess
     unknown = [n for n in names if n not in known]
     if unknown:
         raise HTTPException(422, f"Unknown process: {', '.join(unknown)}")
-    return EventSourceResponse(_run_events(session, names, _llm_factory(request)))
+    return EventSourceResponse(_run_events(session, names, request_llm_factory(request)))
 
 
 def _run_events(session: Session, names: list[str], factory: LLMFactory | None) -> Iterator[dict]:

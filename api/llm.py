@@ -9,6 +9,7 @@ production falls back to `get_llm`. `llm_available` is the single check for
 import os
 from collections.abc import Callable
 
+from fastapi import Request
 from langchain_core.language_models.chat_models import BaseChatModel
 
 from src.agent.llm_router import get_llm
@@ -26,3 +27,14 @@ def make_llm_fn(factory: LLMFactory) -> Callable[[str], str]:
     """Prompt -> text callable backed by the fast model, as registry processes expect."""
     model = factory("fast")
     return lambda prompt: model.invoke(prompt).content
+
+
+def request_llm_factory(request: Request) -> LLMFactory | None:
+    """The injected factory, else the Groq router when a key (or fake mode) exists.
+
+    None means no LLM can be used; routes turn that into their own "needs a key" error.
+    """
+    explicit = request.app.state.llm_factory
+    if explicit is not None:
+        return explicit
+    return default_llm_factory if llm_available() else None
