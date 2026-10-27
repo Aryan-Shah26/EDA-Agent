@@ -12,11 +12,13 @@ that raises aborts the run before `tools` reports, so its still-running calls
 are closed as `tool_end` errors ahead of the `error` event.
 
 Approvals (spec §4.3): with HITL on, proposed calls wait at `human_approval`
-instead of starting. `finish` then stores them in `session.pending_calls` and
-emits `approval_required`. The approval request resumes the graph through the
-same mapping, first emitting `tool_start` for each stored call (`resume`). A
-rejection's ToolMessages come from node `human_approval`, not `tools`, and
-close those calls as `rejected`.
+instead of starting, and `finish` emits `approval_required`. Whether calls are
+pending is always read from the live graph state (`paused_calls`,
+`pending_approval`), never cached on the session, so it stays right however the
+stream ended. The approval request resumes the graph through the same mapping,
+first emitting `tool_start` for each pending call (`resume`). A rejection's
+ToolMessages come from node `human_approval`, not `tools`, and close those calls
+as `rejected`.
 
 `ChatEventMapper` is pure bookkeeping (events plus the session's feed cards and
 transcript); `stream_chat` drives the graph, turns exceptions into `error`
@@ -38,6 +40,7 @@ Event = tuple[str, dict]
 
 RATE_LIMITED = "Rate limited by the model provider. Try again in a moment."
 NO_RESPONSE = "(no response)"
+APPROVAL_PENDING = "Approve or reject the pending tool call first"
 
 
 class ChatEventMapper:
@@ -71,12 +74,9 @@ class ChatEventMapper:
         return []
 
     def finish(self, graph, config: dict) -> list[Event]:
-        state = graph.get_state(config)
-        if "human_approval" in state.next:
+        calls = paused_calls(graph, config)
+        if calls is not None:
             # Paused for approval: no answer yet; POST /chat/approval resumes the turn.
-            calls = [{"call_id": tc["id"], "name": tc["name"], "args": tc["args"]}
-                     for tc in state.values["messages"][-1].tool_calls]
-            self.session.pending_calls = calls
             return [("approval_required", {"calls": calls}), ("done", {})]
         content = self.answer or NO_RESPONSE
         self.session.messages.append({"role": "assistant", "content": content})
@@ -91,9 +91,8 @@ class ChatEventMapper:
         }
         return ("tool_start", {"call_id": call_id, "name": name, "args": args})
 
-    def resume(self) -> list[Event]:
+    def resume(self, calls: list[dict]) -> list[Event]:
         """`tool_start` for every call awaiting approval, which this run decides."""
-        calls, self.session.pending_calls = self.session.pending_calls, []
         return [self.start_call(c["call_id"], c["name"], c["args"]) for c in calls]
 
     def _on_message(self, msg: Any, meta: dict) -> list[Event]:
@@ -145,6 +144,23 @@ class ChatEventMapper:
         card.update(payload)
         return ("tool_end", payload)
 
+
+def paused_calls(graph, config: dict) -> list[dict] | None:
+    """The `{call_id, name, args}` calls awaiting approval, or None if not paused."""
+    state = graph.get_state(config)
+    if "human_approval" not in state.next:
+        return None
+    return [{"call_id": tc["id"], "name": tc["name"], "args": tc["args"]}
+            for tc in state.values["messages"][-1].tool_calls]
+
+
+def pending_approval(session: Session) -> list[dict] | None:
+    """`paused_calls` for the session's thread; none pending until a graph exists."""
+    if session.graph is None:
+        return None
+    return paused_calls(session.graph, {"configurable": {"thread_id": session.thread_id}})
+
+
 def error_message(exc: Exception) -> str:
     """Human-readable message for an `error` event (never a traceback)."""
     text = str(exc)
@@ -155,19 +171,19 @@ def error_message(exc: Exception) -> str:
 
 def stream_chat(
     session: Session, graph, graph_input: Any, config: dict, generation: int | None = None,
-    resume: bool = False,
+    resumed_calls: list[dict] | None = None,
 ) -> Iterator[dict]:
     """Run one chat turn and yield SSE dicts, always ending with `done`.
 
     `generation` is the dataset generation the request was made against (defaults
     to the current one); if a new upload replaces the dataset, emission stops and
-    nothing more is written to the session. `resume` marks an approval run
-    (`graph_input` is a `Command(resume=...)`): the pending calls start first.
+    nothing more is written to the session. `resumed_calls` marks an approval run
+    (`graph_input` is a `Command(resume=...)`): those pending calls start first.
     """
     generation = session.generation if generation is None else generation
     mapper = ChatEventMapper(session)
-    if resume and session.generation == generation:
-        for event, payload in mapper.resume():
+    if resumed_calls and session.generation == generation:
+        for event, payload in mapper.resume(resumed_calls):
             yield sse(event, payload)
     stream = graph.stream(graph_input, config, stream_mode=["messages", "updates"])
     try:

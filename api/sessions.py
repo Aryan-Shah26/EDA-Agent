@@ -39,7 +39,6 @@ class Session:
     results: dict[str, Any] = field(default_factory=dict)
     feed: dict[str, dict] = field(default_factory=dict)        # keyed by call_id, insertion-ordered
     messages: list[dict] = field(default_factory=list)         # {"role", "content"}
-    pending_calls: list[dict] = field(default_factory=list)
     graph: Any | None = None
     graph_key: tuple | None = None
     chat_lock: threading.Lock = field(default_factory=threading.Lock)
@@ -75,7 +74,6 @@ class SessionStore:
         session.results = {}
         session.feed = {}
         session.messages = []
-        session.pending_calls = []
         session.graph = None
         session.graph_key = None
         # ignore_errors: on Windows a file still held open (e.g. by DuckDB) cannot be

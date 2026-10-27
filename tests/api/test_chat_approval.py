@@ -101,3 +101,25 @@ def test_history_lists_feed_newest_first(client, sid):
     history = client.get(f"/api/sessions/{sid}/chat").json()
     assert [c["call_id"] for c in history["feed"]] == ["b", "a"]
     assert history == {"messages": [], "feed": history["feed"], "pending_approval": None}
+
+
+def test_new_message_while_approval_pending_is_409(client, hitl_sid):
+    chat(client, hitl_sid)
+    r = client.post(f"/api/sessions/{hitl_sid}/chat", json={"message": "Something else"})
+    assert r.status_code == 409
+    assert r.json() == {"error": "Approve or reject the pending tool call first"}
+    session = client.app.state.store.get(hitl_sid)
+    assert not session.chat_lock.locked()
+    history = client.get(f"/api/sessions/{hitl_sid}/chat").json()
+    assert history["pending_approval"] == PENDING
+    assert [m["content"] for m in history["messages"]] == ["Which column has the most nulls?"]
+
+
+def test_settings_change_while_approval_pending_is_409(client, hitl_sid):
+    chat(client, hitl_sid)
+    r = client.patch(f"/api/sessions/{hitl_sid}/settings", json={"enable_hitl": False})
+    assert r.status_code == 409
+    assert r.json() == {"error": "Approve or reject the pending tool call first"}
+    assert client.app.state.store.get(hitl_sid).settings.enable_hitl is True
+    assert client.get(f"/api/sessions/{hitl_sid}/chat").json()["pending_approval"] == PENDING
+

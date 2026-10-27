@@ -12,11 +12,13 @@ the run itself) is reported as `error` then `done` inside the stream. The
 dataset, thread and generation are captured when the request is handled, so a
 turn racing a new upload never writes into the new dataset's state.
 
-An approval resumes the paused turn with `Command(resume=approved)`; whether a
-call is pending is checked under the lock, since the previous holder clears it.
-`GET /chat` serves the transcript, feed and pending calls so a reload can
-restore the chat. It snapshots that state (a stream thread may be mutating it)
-and returns `SafeJSONResponse` directly: artifacts hold numpy values that
+An approval resumes the paused turn with `Command(resume=approved)`. Whether
+calls are pending is read from the live graph state (`pending_approval`) under
+the lock. While they are, a new message is refused (409): new input on a thread
+paused at `human_approval` makes LangGraph drop the pending task and leaves a
+tool call with no answer in the history. `GET /chat` serves the transcript,
+feed and pending calls so a reload can restore the chat. It snapshots that
+state (a stream thread may be mutating it) and returns `SafeJSONResponse` directly: artifacts hold numpy values that
 FastAPI's own encoding rejects.
 """
 from collections.abc import Iterator
@@ -32,7 +34,7 @@ from api.llm import LLMFactory, get_session_graph, request_llm_factory
 from api.routes.sessions import get_session
 from api.schemas import ApprovalIn, ChatHistory, ChatIn
 from api.sessions import Session
-from api.streaming import error_message, stream_chat
+from api.streaming import APPROVAL_PENDING, error_message, pending_approval, stream_chat
 
 router = APIRouter(prefix="/api")
 
@@ -48,6 +50,8 @@ def post_chat(body: ChatIn, request: Request, session: Session = Depends(get_ses
     if not session.chat_lock.acquire(blocking=False):
         raise HTTPException(409, BUSY)
     try:
+        if pending_approval(session) is not None:
+            raise HTTPException(409, APPROVAL_PENDING)
         events = _start_turn(session, body.message, request_llm_factory(request),
                              request.app.state.checkpointer)
     except BaseException:
@@ -74,11 +78,12 @@ def post_approval(body: ApprovalIn, request: Request, session: Session = Depends
     if not session.chat_lock.acquire(blocking=False):
         raise HTTPException(409, BUSY)
     try:
-        if not session.pending_calls:
+        calls = pending_approval(session)
+        if calls is None:
             raise HTTPException(409, NOTHING_PENDING)
         events = _primed_events(session, Command(resume=body.approved),
                                 request_llm_factory(request), request.app.state.checkpointer,
-                                resume=True)
+                                resumed_calls=calls)
     except BaseException:
         session.chat_lock.release()
         raise
@@ -92,25 +97,26 @@ def get_chat(session: Session = Depends(get_session)):
     return SafeJSONResponse({
         "messages": [dict(m) for m in list(session.messages)],
         "feed": feed,
-        "pending_approval": list(session.pending_calls) or None,
+        "pending_approval": pending_approval(session),
     })
 
 
 def _primed_events(
     session: Session, graph_input: dict | Command, factory: LLMFactory | None,
-    checkpointer: BaseCheckpointSaver, resume: bool = False,
+    checkpointer: BaseCheckpointSaver, resumed_calls: list[dict] | None = None,
 ) -> Iterator[dict]:
     """The run's event stream, primed so it owns (and will release) `chat_lock`."""
     config = {"configurable": {"thread_id": session.thread_id}}
     events = _chat_events(session, graph_input, config, session.generation,
-                          factory, checkpointer, resume)
+                          factory, checkpointer, resumed_calls)
     next(events)  # enter the generator's try; the primed None is never sent
     return events
 
 
 def _chat_events(
     session: Session, graph_input: dict | Command, config: dict, generation: int,
-    factory: LLMFactory | None, checkpointer: BaseCheckpointSaver, resume: bool,
+    factory: LLMFactory | None, checkpointer: BaseCheckpointSaver,
+    resumed_calls: list[dict] | None,
 ) -> Iterator[dict]:
     try:
         yield None  # priming point, see module docstring
@@ -124,6 +130,6 @@ def _chat_events(
             yield sse("error", {"message": error_message(exc)})
             yield sse("done", {})
             return
-        yield from stream_chat(session, graph, graph_input, config, generation, resume)
+        yield from stream_chat(session, graph, graph_input, config, generation, resumed_calls)
     finally:
         session.chat_lock.release()

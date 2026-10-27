@@ -1,5 +1,6 @@
 """Tests for the session store, settings endpoint and app-level error handling."""
 import uuid
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -26,7 +27,8 @@ def test_settings_round_trip_and_partial_patch(client, sid):
 
 def test_settings_change_invalidates_graph(client, sid):
     session = client.app.state.store.get(sid)
-    session.graph = object()
+    # A compiled-graph stand-in on an idle thread (nothing awaiting approval).
+    session.graph = SimpleNamespace(get_state=lambda config: SimpleNamespace(next=()))
     client.patch(f"/api/sessions/{sid}/settings", json={"enable_sandbox": True})
     assert session.graph is None
 
@@ -77,7 +79,7 @@ def test_reset_dataset_clears_state(tmp_path):
 
     assert s.generation == 1
     assert s.thread_id != old_thread
-    assert s.feed == {} and s.messages == [] and s.results == {} and s.pending_calls == []
+    assert s.feed == {} and s.messages == [] and s.results == {}
     assert s.dco is None and s.dataset_path is None
     assert s.graph is None and s.graph_key is None
     assert s.dir.is_dir() and not any(s.dir.iterdir())
