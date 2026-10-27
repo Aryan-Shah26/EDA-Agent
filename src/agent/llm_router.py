@@ -6,13 +6,12 @@ one-line edit when Groq's lineup changes.
 
 [Unverified] model IDs - check console.groq.com/docs/models before running.
 """
-import itertools
 import os
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from ..config import CONFIG
 from ..observability import tracing_callbacks
-from .fake_llm import ScriptedChatModel, default_script
+from .fake_llm import ScriptedChatModel, endless_default_script
 
 load_dotenv()  # no-op if already loaded; safe to call multiple times
 
@@ -34,7 +33,7 @@ def get_llm(task: str = "reasoning", **kwargs) -> ChatGroq | ScriptedChatModel:
     EDA_FAKE_LLM=1 short-circuits to a scripted offline model for any task
     (demo mode / UI tests), before the API key is looked up."""
     if os.getenv("EDA_FAKE_LLM") == "1":
-        return ScriptedChatModel(messages=itertools.cycle(default_script()))
+        return ScriptedChatModel(messages=endless_default_script())
     models = CONFIG.llm.models
     if task not in models:
         raise ValueError(f"Unknown task '{task}', expected one of {list(models)}")

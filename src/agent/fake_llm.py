@@ -10,7 +10,7 @@ Design notes:
 - bind_tools() returns self: the script already dictates the tool calls, so
   there is nothing to bind.
 """
-from typing import Any
+from typing import Any, Iterator
 
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
@@ -36,3 +36,12 @@ def default_script() -> list[AIMessage]:
             content="The column with the most missing values is listed first in the missingness report."
         ),
     ]
+
+
+def endless_default_script() -> Iterator[AIMessage]:
+    """Repeats the demo script forever, yielding FRESH AIMessage objects each
+    lap. Replaying the same objects (itertools.cycle) would reuse message ids,
+    and add_messages dedupes by id - later turns would overwrite earlier ones
+    in a checkpointed thread instead of appending."""
+    while True:
+        yield from default_script()
