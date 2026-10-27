@@ -54,8 +54,14 @@ An AI-powered Exploratory Data Analysis agent that profiles datasets, detects ta
                     +-------------------------------+
                                     |
                     +-------------------------------+
-                    |     Streamlit UI (ui/)         |
-                    |  Dashboard tabs + AI Co-Pilot  |
+                    |     FastAPI + SSE (api/)       |
+                    |  REST endpoints, run + chat    |
+                    |  event streams                 |
+                    +-------------------------------+
+                                    |
+                    +-------------------------------+
+                    |     React + Vite UI (web/)     |
+                    |  Chat pane + analysis tabs     |
                     +-------------------------------+
 ```
 
@@ -92,6 +98,16 @@ EDA Agent/
 │   │   └── chat_memory.py        # Rolling chat memory with summary folding
 │   └── multimodal/
 │       └── vision.py             # Image-to-text context via vision LLM
+├── api/
+│   ├── main.py                   # FastAPI app factory (create_app); serves web/dist when built
+│   ├── routes/                   # Sessions, dataset, target, processes/runs (SSE), context, chat (SSE)
+│   ├── sessions.py               # Per-session store and on-disk state
+│   ├── streaming.py              # SSE event helpers
+│   └── sample_data/              # Bundled sample dataset ("Try a sample dataset")
+├── web/
+│   ├── src/                      # React + TypeScript UI (pages, components, charts, stores)
+│   ├── e2e/smoke.spec.ts         # Playwright end-to-end smoke test
+│   └── playwright.config.ts      # Starts the API (fake LLM) and Vite for e2e
 ├── ui/
 │   ├── app.py                    # Streamlit entry point + sidebar settings
 │   ├── state.py                  # Centralized session state defaults
@@ -100,7 +116,8 @@ EDA Agent/
 │   └── render.py                 # Result renderers (tables, charts, heatmaps, boxplots)
 ├── tests/
 │   ├── conftest.py               # Shared fixtures (sample CSV, DCO, mocks)
-│   └── test_all.py               # Comprehensive test suite (14 test classes)
+│   ├── test_all.py               # Core test suite
+│   └── api/                      # FastAPI endpoint tests (incl. SSE)
 ├── requirements.txt
 ├── .env.example
 └── .gitignore
@@ -111,7 +128,8 @@ EDA Agent/
 ### Prerequisites
 
 - Python 3.10+
-- A [Groq API key](https://console.groq.com/keys) (free tier available)
+- Node.js 20+ (for the web UI)
+- A [Groq API key](https://console.groq.com/keys) (free tier available), or set `EDA_FAKE_LLM=1` for a demo without an API key
 
 ### Installation
 
@@ -127,8 +145,11 @@ venv\Scripts\activate
 # macOS/Linux:
 source venv/bin/activate
 
-# Install dependencies
+# Install Python dependencies
 pip install -r requirements.txt
+
+# Install web UI dependencies
+cd web && npm install
 ```
 
 ### Configuration
@@ -139,15 +160,36 @@ cp .env.example .env
 # Edit .env and set: GROQ_API_KEY=your_key_here
 ```
 
+**Demo without an API key:** set `EDA_FAKE_LLM=1` (in `.env` or the shell) to replace the Groq models with a scripted offline model. Chat answers are canned, but the full flow works: tool calls, the Agent feed, and approvals.
+
 All tunable parameters (sample size, token budget, model IDs, sandbox limits, etc.) live in [`src/config.py`](src/config.py) — a single-file edit instead of grepping the codebase.
 
 ## Usage
 
 ### Running the App
 
+Development (Vite on 5173 with hot reload, API on 8000). Activate the virtual environment first so `python` resolves to it:
+
 ```bash
-streamlit run ui/app.py
+# Windows:
+venv\Scripts\activate
+# macOS/Linux:
+source venv/bin/activate
+
+cd web
+npm run dev
 ```
+
+Then open <http://localhost:5173>. `npm run dev` starts both the API (`python -m uvicorn --factory api.main:create_app --reload --port 8000`) and the Vite dev server, which proxies `/api` to it.
+
+Built mode (a single server serves the compiled UI):
+
+```bash
+cd web && npm run build && cd ..
+python -m uvicorn --factory api.main:create_app --port 8000
+```
+
+Then open <http://localhost:8000>.
 
 ### Workflow
 
@@ -168,7 +210,15 @@ streamlit run ui/app.py
 ## Running Tests
 
 ```bash
+# Python (from the repo root, venv activated)
 python -m pytest tests/ -v
+
+# Web unit tests
+cd web && npm test
+
+# End-to-end smoke test (starts the API with EDA_FAKE_LLM=1 and Vite itself)
+cd web && npx playwright install chromium   # first time only
+npm run e2e
 ```
 
 ## Tech Stack
@@ -178,7 +228,8 @@ python -m pytest tests/ -v
 | Profiling | DuckDB (out-of-core, single-pass SQL) |
 | Agent Framework | LangGraph + LangChain |
 | LLM Provider | Groq (gpt-oss-120b / gpt-oss-20b; Llama 4 Scout for vision) |
-| UI | Streamlit |
+| UI | React + Vite (TypeScript, Tailwind, shadcn/ui, Vega-Lite charts) |
+| API | FastAPI + SSE (uvicorn) |
 | ML | scikit-learn |
 | Data | pandas, pyarrow, numpy |
 | Charts | Altair, Matplotlib |

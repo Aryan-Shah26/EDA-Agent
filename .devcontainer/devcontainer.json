@@ -22,12 +22,20 @@
     "server": "streamlit run ui/app.py --server.enableCORS false --server.enableXsrfProtection false"
   },
   "portsAttributes": {
+    "5173": {
+      "label": "Web UI (Vite)"
+    },
+    "8000": {
+      "label": "API"
+    },
     "8501": {
       "label": "Application",
       "onAutoForward": "openPreview"
     }
   },
   "forwardPorts": [
+    5173,
+    8000,
     8501
   ]
 }
