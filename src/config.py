@@ -4,6 +4,8 @@ hardcoded a default (sample size, token budget, threshold, model ID) should
 import from here instead - this is what makes tuning the agent a one-file
 edit instead of a grep across the codebase.
 """
+import os
+import tempfile
 from dataclasses import dataclass, field
 
 
@@ -59,6 +61,13 @@ class FeatureModelConfig:
 
 
 @dataclass
+class ApiConfig:
+    max_upload_mb: int = 1024         # reject dataset uploads larger than this
+    session_root: str = field(        # per-session upload/sample dirs live under here
+        default_factory=lambda: os.path.join(tempfile.gettempdir(), "eda_agent_sessions"))
+
+
+@dataclass
 class Config:
     ingestion: IngestionConfig = field(default_factory=IngestionConfig)
     data_context: DataContextConfig = field(default_factory=DataContextConfig)
@@ -67,6 +76,7 @@ class Config:
     sandbox: SandboxConfig = field(default_factory=SandboxConfig)
     llm: LLMConfig = field(default_factory=LLMConfig)
     feature_model: FeatureModelConfig = field(default_factory=FeatureModelConfig)
+    api: ApiConfig = field(default_factory=ApiConfig)
 
 
 # Module-level singleton - import `CONFIG` directly rather than instantiating Config()
