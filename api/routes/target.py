@@ -40,16 +40,24 @@ def confirm_target(body: TargetIn, session: Session = Depends(get_session)) -> T
     if body.column not in dco.columns:
         raise HTTPException(422, f"Unknown column: {body.column}")
 
-    dco.target.column = body.column
-    dco.target.confirmed_by_user = True
-    problem_type = infer_problem_type(dco)
-
-    class_counts = None
-    if problem_type in CLASSIFICATION_TYPES:
-        raw = get_class_counts(session.dataset_path, body.column)
-        class_counts = {str(k): int(v) for k, v in raw.items()}
-    health = audit_target_health(dco, body.column, class_counts)
-    dco.target.health = health
+    # Atomic: `infer_problem_type` reads dco.target.column, so it is set first, but
+    # a failure while counting/auditing must not leave the new column paired with
+    # the previous column's health, so the prior state is restored and re-raised.
+    target = dco.target
+    previous = (target.column, target.confirmed_by_user, target.health)
+    target.column = body.column
+    try:
+        problem_type = infer_problem_type(dco)
+        class_counts = None
+        if problem_type in CLASSIFICATION_TYPES:
+            raw = get_class_counts(session.dataset_path, body.column)
+            class_counts = {str(k): int(v) for k, v in raw.items()}
+        health = audit_target_health(dco, body.column, class_counts)
+    except Exception:
+        target.column, target.confirmed_by_user, target.health = previous
+        raise
+    target.confirmed_by_user = True
+    target.health = health
 
     return TargetConfirmed(column=body.column, problem_type=problem_type,
                            health=health, class_counts=class_counts)
