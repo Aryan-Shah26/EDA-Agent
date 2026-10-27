@@ -1,0 +1,226 @@
+/**
+ * The per-session Zustand store (spec §5.5). The server is the source of truth:
+ * `bootstrap` reads the sid from `sessionStorage` and rehydrates profile, results
+ * and chat from it. A dataset change or new session bumps `generation` and aborts
+ * every tracked request/stream so late responses from the old dataset can never
+ * land in the new one; async actions here also compare the generation they started
+ * under before writing.
+ */
+import { toast } from "sonner";
+import { create } from "zustand";
+import { ApiError, api } from "@/api/client";
+import type { ChatHistory, DatasetProfile, ProcessInfo, ProcessResult, Settings } from "@/api/types";
+import { type ChatState, initialChatState } from "./chatReducer";
+
+export type Tab = "overview" | "target" | "analyses" | "automl" | "feed";
+
+const SID_KEY = "eda.sid";
+const SESSION_GONE = "Session not found";
+const NO_DATASET = "No dataset loaded";
+const DEFAULT_SETTINGS: Settings = { enable_sandbox: false, enable_hitl: false };
+
+interface SessionState {
+  sid: string | null;
+  /** Bumped whenever the dataset or session changes; stale async work compares against it. */
+  generation: number;
+  /** True while bootstrapping or loading a dataset (drives the empty-state skeleton). */
+  loading: boolean;
+  profile: DatasetProfile | null;
+  processes: ProcessInfo[];
+  results: Record<string, ProcessResult>;
+  settings: Settings;
+  activeTab: Tab;
+  chat: ChatState;
+  controllers: Set<AbortController>;
+
+  bootstrap: () => Promise<void>;
+  loadDataset: (source: File | "sample") => Promise<void>;
+  newSession: () => Promise<void>;
+  setTab: (tab: Tab) => void;
+  updateSettings: (partial: Partial<Settings>) => Promise<void>;
+  /** Register a request/stream controller so a dataset change can abort it. */
+  track: (controller: AbortController) => void;
+  resetForNewDataset: () => void;
+}
+
+const isApiError = (e: unknown, message: string): boolean =>
+  e instanceof ApiError && e.status === 404 && e.message === message;
+
+function report(e: unknown): void {
+  toast.error(e instanceof Error ? e.message : "Something went wrong");
+}
+
+/** Map `GET /chat` onto the reducer's state shape. */
+function chatFromHistory(h: ChatHistory): ChatState {
+  return {
+    ...initialChatState,
+    messages: h.messages,
+    feed: h.feed,
+    pendingApproval: h.pending_approval,
+    status: h.pending_approval ? "awaiting_approval" : "idle",
+  };
+}
+
+/** Resolve to `null` when the session simply has no dataset yet; rethrow anything else. */
+async function orNoDataset<T>(p: Promise<T>): Promise<T | null> {
+  try {
+    return await p;
+  } catch (e) {
+    if (isApiError(e, NO_DATASET)) return null;
+    throw e;
+  }
+}
+
+let bootstrapping: Promise<void> | null = null;
+
+export const useSession = create<SessionState>()((set, get) => {
+  /** Create a fresh server session and make it current (dataset state already cleared). */
+  async function startSession(): Promise<void> {
+    const { session_id } = await api.createSession();
+    sessionStorage.setItem(SID_KEY, session_id);
+    set({ sid: session_id, settings: DEFAULT_SETTINGS });
+  }
+
+  async function loadProcesses(): Promise<void> {
+    try {
+      set({ processes: await api.listProcesses() });
+    } catch (e) {
+      report(e);
+    }
+  }
+
+  async function hydrate(sid: string): Promise<void> {
+    const profile = await orNoDataset(api.getDataset(sid));
+    if (!profile) {
+      set({ profile: null });
+      return;
+    }
+    const [results, history] = await Promise.all([
+      orNoDataset(api.getResults(sid)),
+      orNoDataset(api.getChat(sid)),
+    ]);
+    set({
+      profile,
+      results: results ?? {},
+      chat: history ? chatFromHistory(history) : initialChatState,
+    });
+  }
+
+  async function run(): Promise<void> {
+    set({ loading: true });
+    try {
+      const stored = sessionStorage.getItem(SID_KEY);
+      void loadProcesses();
+      if (!stored) {
+        await startSession();
+        return;
+      }
+      set({ sid: stored });
+      try {
+        await hydrate(stored);
+      } catch (e) {
+        if (!isApiError(e, SESSION_GONE)) throw e;
+        get().resetForNewDataset();
+        await startSession();
+      }
+    } catch (e) {
+      report(e);
+    } finally {
+      set({ loading: false });
+    }
+  }
+
+  return {
+    sid: null,
+    generation: 0,
+    loading: true,
+    profile: null,
+    processes: [],
+    results: {},
+    settings: DEFAULT_SETTINGS,
+    activeTab: "overview",
+    chat: initialChatState,
+    controllers: new Set(),
+
+    // One in-flight bootstrap at a time: React StrictMode runs effects twice in dev,
+    // and two concurrent calls would otherwise create two sessions.
+    bootstrap: () => (bootstrapping ??= run().finally(() => (bootstrapping = null))),
+
+    async loadDataset(source) {
+      const { sid } = get();
+      if (!sid) return;
+      // `mine` is the generation this call owns; anything else means a new session or
+      // dataset superseded it and its result must be dropped.
+      let mine = get().generation;
+      const superseded = () => get().generation !== mine;
+      const resetOwn = () => {
+        get().resetForNewDataset();
+        mine = get().generation;
+      };
+      set({ loading: true });
+      try {
+        const profile = source === "sample" ? await api.loadSample(sid) : await api.uploadDataset(sid, source);
+        if (superseded()) return;
+        resetOwn();
+        set({ profile });
+      } catch (e) {
+        report(e);
+        if (superseded()) return;
+        // The server wipes the old dataset before profiling, so a failed upload may have
+        // left it empty: re-read it rather than keep showing a dataset that is gone.
+        try {
+          const current = await orNoDataset(api.getDataset(sid));
+          if (superseded()) return;
+          if (current) set({ profile: current });
+          else resetOwn();
+        } catch {
+          // Leave the UI as is; the toast above already told the user what failed.
+        }
+      } finally {
+        if (!superseded()) set({ loading: false });
+      }
+    },
+
+    async newSession() {
+      get().resetForNewDataset();
+      set({ sid: null, loading: true });
+      sessionStorage.removeItem(SID_KEY);
+      try {
+        await startSession();
+      } catch (e) {
+        report(e);
+      } finally {
+        set({ loading: false });
+      }
+    },
+
+    setTab: (activeTab) => set({ activeTab }),
+
+    async updateSettings(partial) {
+      const { sid } = get();
+      if (!sid) return;
+      try {
+        const settings = await api.updateSettings(sid, partial);
+        set({ settings });
+      } catch (e) {
+        report(e);
+      }
+    },
+
+    track(controller) {
+      set((s) => ({ controllers: new Set(s.controllers).add(controller) }));
+    },
+
+    resetForNewDataset() {
+      for (const c of get().controllers) c.abort();
+      set((s) => ({
+        generation: s.generation + 1,
+        controllers: new Set(),
+        profile: null,
+        results: {},
+        chat: initialChatState,
+        activeTab: "overview",
+      }));
+    },
+  };
+});

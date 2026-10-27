@@ -1,0 +1,242 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { DatasetProfile } from "@/api/types";
+
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("@/api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/api/client")>();
+  return {
+    ...actual,
+    api: {
+      createSession: vi.fn(),
+      updateSettings: vi.fn(),
+      uploadDataset: vi.fn(),
+      loadSample: vi.fn(),
+      getDataset: vi.fn(),
+      getResults: vi.fn(),
+      getChat: vi.fn(),
+      listProcesses: vi.fn(),
+    },
+  };
+});
+
+import { toast } from "sonner";
+import { ApiError, api } from "@/api/client";
+import { useSession } from "./session";
+
+const mocked = vi.mocked(api);
+
+const profile = { source_name: "churn.csv", n_rows: 5000, n_cols: 14, flags: [] } as unknown as DatasetProfile;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  sessionStorage.clear();
+  useSession.setState(useSession.getInitialState(), true);
+  mocked.listProcesses.mockResolvedValue([]);
+});
+
+describe("bootstrap", () => {
+  it("creates a session when none is stored", async () => {
+    mocked.createSession.mockResolvedValue({ session_id: "s-new" });
+
+    await useSession.getState().bootstrap();
+
+    expect(useSession.getState().sid).toBe("s-new");
+    expect(sessionStorage.getItem("eda.sid")).toBe("s-new");
+    expect(useSession.getState().loading).toBe(false);
+  });
+
+  it("starts a new session when the stored one is gone (404 Session not found)", async () => {
+    sessionStorage.setItem("eda.sid", "s-old");
+    mocked.getDataset.mockRejectedValue(new ApiError(404, "Session not found"));
+    mocked.createSession.mockResolvedValue({ session_id: "s-new" });
+
+    await useSession.getState().bootstrap();
+
+    expect(mocked.createSession).toHaveBeenCalledTimes(1);
+    expect(useSession.getState().sid).toBe("s-new");
+    expect(sessionStorage.getItem("eda.sid")).toBe("s-new");
+    expect(useSession.getState().profile).toBeNull();
+  });
+
+  it("keeps the session and leaves profile null on 404 No dataset loaded", async () => {
+    sessionStorage.setItem("eda.sid", "s-old");
+    mocked.getDataset.mockRejectedValue(new ApiError(404, "No dataset loaded"));
+
+    await useSession.getState().bootstrap();
+
+    expect(mocked.createSession).not.toHaveBeenCalled();
+    expect(useSession.getState().sid).toBe("s-old");
+    expect(useSession.getState().profile).toBeNull();
+  });
+
+  it("hydrates profile, results and chat from the server", async () => {
+    sessionStorage.setItem("eda.sid", "s-old");
+    mocked.getDataset.mockResolvedValue(profile);
+    mocked.getResults.mockResolvedValue({ describe: { type: "table" } });
+    mocked.getChat.mockResolvedValue({
+      messages: [{ role: "user", content: "hi" }],
+      feed: [],
+      pending_approval: [{ call_id: "c1", name: "run_python", args: {} }],
+    });
+
+    await useSession.getState().bootstrap();
+
+    const s = useSession.getState();
+    expect(s.profile).toBe(profile);
+    expect(s.results).toEqual({ describe: { type: "table" } });
+    expect(s.chat.messages).toEqual([{ role: "user", content: "hi" }]);
+    expect(s.chat.pendingApproval).toHaveLength(1);
+    expect(s.chat.status).toBe("awaiting_approval");
+  });
+
+  it("creates only one session when called twice concurrently (StrictMode)", async () => {
+    mocked.createSession.mockResolvedValue({ session_id: "s-new" });
+
+    await Promise.all([useSession.getState().bootstrap(), useSession.getState().bootstrap()]);
+
+    expect(mocked.createSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("toasts other API errors", async () => {
+    sessionStorage.setItem("eda.sid", "s-old");
+    mocked.getDataset.mockRejectedValue(new ApiError(500, "Internal error"));
+
+    await useSession.getState().bootstrap();
+
+    expect(toast.error).toHaveBeenCalledWith("Internal error");
+    expect(useSession.getState().loading).toBe(false);
+  });
+});
+
+describe("resetForNewDataset", () => {
+  it("aborts tracked controllers and bumps the generation", () => {
+    const c = new AbortController();
+    const before = useSession.getState().generation;
+    useSession.getState().track(c);
+
+    useSession.getState().resetForNewDataset();
+
+    expect(c.signal.aborted).toBe(true);
+    expect(useSession.getState().generation).toBe(before + 1);
+    expect(useSession.getState().controllers.size).toBe(0);
+  });
+
+  it("clears profile, results and chat", () => {
+    useSession.setState({ profile, results: { a: { type: "t" } } });
+
+    useSession.getState().resetForNewDataset();
+
+    const s = useSession.getState();
+    expect(s.profile).toBeNull();
+    expect(s.results).toEqual({});
+    expect(s.chat.messages).toEqual([]);
+  });
+});
+
+describe("loadDataset", () => {
+  beforeEach(() => useSession.setState({ sid: "s1", loading: false }));
+
+  it("loads the sample, resetting state from the previous dataset", async () => {
+    const c = new AbortController();
+    useSession.getState().track(c);
+    mocked.loadSample.mockResolvedValue(profile);
+
+    await useSession.getState().loadDataset("sample");
+
+    expect(mocked.loadSample).toHaveBeenCalledWith("s1");
+    expect(useSession.getState().profile).toBe(profile);
+    expect(useSession.getState().loading).toBe(false);
+    expect(c.signal.aborted).toBe(true);
+  });
+
+  it("uploads a file", async () => {
+    const file = new File(["a,b"], "x.csv");
+    mocked.uploadDataset.mockResolvedValue(profile);
+
+    await useSession.getState().loadDataset(file);
+
+    expect(mocked.uploadDataset).toHaveBeenCalledWith("s1", file);
+    expect(useSession.getState().profile).toBe(profile);
+  });
+
+  it("toasts the server error and resyncs when the upload fails", async () => {
+    useSession.setState({ profile });
+    mocked.uploadDataset.mockRejectedValue(new ApiError(422, "Could not read this file"));
+    mocked.getDataset.mockRejectedValue(new ApiError(404, "No dataset loaded"));
+
+    await useSession.getState().loadDataset(new File(["x"], "bad.csv"));
+
+    expect(toast.error).toHaveBeenCalledWith("Could not read this file");
+    expect(useSession.getState().profile).toBeNull();
+    expect(useSession.getState().loading).toBe(false);
+  });
+
+  it("keeps the current dataset when a failed upload left the server's dataset intact", async () => {
+    useSession.setState({ profile });
+    mocked.uploadDataset.mockRejectedValue(new ApiError(422, "Unsupported file type '.txt'"));
+    mocked.getDataset.mockResolvedValue(profile);
+
+    await useSession.getState().loadDataset(new File(["x"], "bad.txt"));
+
+    expect(useSession.getState().profile).toBe(profile);
+  });
+
+  it("drops a result that arrives after a new session replaced this one", async () => {
+    let resolve!: (p: DatasetProfile) => void;
+    mocked.loadSample.mockReturnValue(new Promise((r) => (resolve = r)));
+    mocked.createSession.mockResolvedValue({ session_id: "s2" });
+
+    const pending = useSession.getState().loadDataset("sample");
+    await useSession.getState().newSession();
+    resolve(profile);
+    await pending;
+
+    expect(useSession.getState().sid).toBe("s2");
+    expect(useSession.getState().profile).toBeNull();
+  });
+});
+
+describe("newSession", () => {
+  it("aborts in-flight work and swaps the stored sid", async () => {
+    const c = new AbortController();
+    useSession.setState({ sid: "s1", profile });
+    useSession.getState().track(c);
+    mocked.createSession.mockResolvedValue({ session_id: "s2" });
+
+    await useSession.getState().newSession();
+
+    expect(c.signal.aborted).toBe(true);
+    expect(useSession.getState().sid).toBe("s2");
+    expect(useSession.getState().profile).toBeNull();
+    expect(sessionStorage.getItem("eda.sid")).toBe("s2");
+  });
+});
+
+describe("updateSettings", () => {
+  it("stores the settings the server echoes back", async () => {
+    useSession.setState({ sid: "s1" });
+    mocked.updateSettings.mockResolvedValue({ enable_sandbox: true, enable_hitl: false });
+
+    await useSession.getState().updateSettings({ enable_sandbox: true });
+
+    expect(mocked.updateSettings).toHaveBeenCalledWith("s1", { enable_sandbox: true });
+    expect(useSession.getState().settings).toEqual({ enable_sandbox: true, enable_hitl: false });
+  });
+
+  it("toasts and keeps the old settings on failure", async () => {
+    useSession.setState({ sid: "s1" });
+    mocked.updateSettings.mockRejectedValue(new ApiError(404, "Session not found"));
+
+    await useSession.getState().updateSettings({ enable_hitl: true });
+
+    expect(toast.error).toHaveBeenCalledWith("Session not found");
+    expect(useSession.getState().settings.enable_hitl).toBe(false);
+  });
+});
+
+describe("setTab", () => {
+  it("switches the active tab", () => {
+    useSession.getState().setTab("feed");
+    expect(useSession.getState().activeTab).toBe("feed");
+  });
+});
