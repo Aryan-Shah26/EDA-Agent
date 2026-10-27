@@ -9,7 +9,11 @@ Design notes:
   with "No generations found in stream".
 - bind_tools() returns self: the script already dictates the tool calls, so
   there is nothing to bind.
+- endless_default_script() yields fresh AIMessage objects and a unique
+  tool-call id on every lap, so ids stay distinct across turns (message
+  dedupe in add_messages, call_id-keyed UI cards).
 """
+import itertools
 from typing import Any, Iterator
 
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
@@ -25,12 +29,12 @@ class ScriptedChatModel(GenericFakeChatModel):
         return self
 
 
-def default_script() -> list[AIMessage]:
-    """Demo script: one tool call, then a text answer."""
+def default_script(call_id: str = "demo_call") -> list[AIMessage]:
+    """Demo script: one tool call (with the given call id), then a text answer."""
     return [
         AIMessage(
             content="",
-            tool_calls=[{"name": "missingness_report", "args": {}, "id": "demo_call"}],
+            tool_calls=[{"name": "missingness_report", "args": {}, "id": call_id}],
         ),
         AIMessage(
             content="The column with the most missing values is listed first in the missingness report."
@@ -42,6 +46,8 @@ def endless_default_script() -> Iterator[AIMessage]:
     """Repeats the demo script forever, yielding FRESH AIMessage objects each
     lap. Replaying the same objects (itertools.cycle) would reuse message ids,
     and add_messages dedupes by id - later turns would overwrite earlier ones
-    in a checkpointed thread instead of appending."""
-    while True:
-        yield from default_script()
+    in a checkpointed thread instead of appending. Each lap also gets its own
+    tool-call id ("demo_call", "demo_call_1", ...) so call_id-keyed consumers
+    don't collapse turns."""
+    for lap in itertools.count():
+        yield from default_script("demo_call" if lap == 0 else f"demo_call_{lap}")

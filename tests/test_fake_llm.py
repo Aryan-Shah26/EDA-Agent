@@ -48,3 +48,4 @@ def test_endless_script_appends_across_turns_on_one_thread(minimal_dco):
     assert len(ai) == 4
     assert len({m.id for m in ai}) == 4
     assert out["messages"][-1].content == default_script()[1].content
+    assert [m.tool_calls[0]["id"] for m in ai if m.tool_calls] == ["demo_call", "demo_call_1"]
