@@ -25,6 +25,18 @@ def test_settings_round_trip_and_partial_patch(client, sid):
     assert r.json() == {"enable_sandbox": True, "enable_hitl": True}
 
 
+def test_get_settings_returns_current_values(client, sid):
+    assert client.get(f"/api/sessions/{sid}/settings").json() == {"enable_sandbox": False, "enable_hitl": False}
+    client.patch(f"/api/sessions/{sid}/settings", json={"enable_hitl": True})
+    assert client.get(f"/api/sessions/{sid}/settings").json() == {"enable_sandbox": False, "enable_hitl": True}
+
+
+def test_get_settings_unknown_session_is_404(client):
+    r = client.get("/api/sessions/nope/settings")
+    assert r.status_code == 404
+    assert r.json() == {"error": "Session not found"}
+
+
 def test_settings_change_invalidates_graph(client, sid):
     session = client.app.state.store.get(sid)
     # A compiled-graph stand-in on an idle thread (nothing awaiting approval).

@@ -18,6 +18,12 @@ def create_session(request: Request) -> SessionOut:
     return SessionOut(session_id=request.app.state.store.create().id)
 
 
+@router.get("/sessions/{sid}/settings")
+def get_settings(session: Session = Depends(get_session)) -> SettingsOut:
+    """Current settings, so a reloaded client shows what the server will actually do."""
+    return SettingsOut(**vars(session.settings))
+
+
 @router.patch("/sessions/{sid}/settings")
 def update_settings(body: SettingsIn, session: Session = Depends(get_session)) -> SettingsOut:
     if pending_approval(session) is not None:

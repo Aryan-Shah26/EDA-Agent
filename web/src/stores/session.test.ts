@@ -8,6 +8,7 @@ vi.mock("@/api/client", async (importOriginal) => {
     ...actual,
     api: {
       createSession: vi.fn(),
+      getSettings: vi.fn(),
       updateSettings: vi.fn(),
       uploadDataset: vi.fn(),
       loadSample: vi.fn(),
@@ -32,6 +33,7 @@ beforeEach(() => {
   sessionStorage.clear();
   useSession.setState(useSession.getInitialState(), true);
   mocked.listProcesses.mockResolvedValue([]);
+  mocked.getSettings.mockResolvedValue({ enable_sandbox: false, enable_hitl: false });
 });
 
 describe("bootstrap", () => {
@@ -87,6 +89,28 @@ describe("bootstrap", () => {
     expect(s.chat.messages).toEqual([{ role: "user", content: "hi" }]);
     expect(s.chat.pendingApproval).toHaveLength(1);
     expect(s.chat.status).toBe("awaiting_approval");
+  });
+
+  it("hydrates settings from the server so the switches match what it enforces", async () => {
+    sessionStorage.setItem("eda.sid", "s-old");
+    mocked.getSettings.mockResolvedValue({ enable_sandbox: false, enable_hitl: true });
+    mocked.getDataset.mockRejectedValue(new ApiError(404, "No dataset loaded"));
+
+    await useSession.getState().bootstrap();
+
+    expect(mocked.getSettings).toHaveBeenCalledWith("s-old");
+    expect(useSession.getState().settings).toEqual({ enable_sandbox: false, enable_hitl: true });
+  });
+
+  it("starts a new session when the settings read reports Session not found", async () => {
+    sessionStorage.setItem("eda.sid", "s-old");
+    mocked.getSettings.mockRejectedValue(new ApiError(404, "Session not found"));
+    mocked.getDataset.mockRejectedValue(new ApiError(404, "No dataset loaded"));
+    mocked.createSession.mockResolvedValue({ session_id: "s-new" });
+
+    await useSession.getState().bootstrap();
+
+    expect(useSession.getState().sid).toBe("s-new");
   });
 
   it("creates only one session when called twice concurrently (StrictMode)", async () => {

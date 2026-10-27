@@ -46,6 +46,14 @@ describe("api client", () => {
     expect(new Headers(init.headers).has("Content-Type")).toBe(false);
   });
 
+  it("reads settings with a plain GET", async () => {
+    const fetchMock = mockFetch(200, { enable_sandbox: false, enable_hitl: true });
+
+    await expect(api.getSettings("s")).resolves.toEqual({ enable_sandbox: false, enable_hitl: true });
+
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/sessions/s/settings");
+  });
+
   it("sends JSON bodies for settings and target updates", async () => {
     const fetchMock = mockFetch(200, {});
 

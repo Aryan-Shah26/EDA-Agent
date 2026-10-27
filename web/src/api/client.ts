@@ -62,6 +62,7 @@ const session = (sid: string) => `/sessions/${encodeURIComponent(sid)}`;
 
 export const api = {
   createSession: () => request<SessionCreated>("/sessions", { method: "POST" }),
+  getSettings: (sid: string) => request<Settings>(`${session(sid)}/settings`),
   updateSettings: (sid: string, settings: Partial<Settings>) =>
     request<Settings>(`${session(sid)}/settings`, json("PATCH", settings)),
 

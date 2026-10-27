@@ -90,7 +90,8 @@ export const useSession = create<SessionState>()((set, get) => {
   }
 
   async function hydrate(sid: string): Promise<void> {
-    const profile = await orNoDataset(api.getDataset(sid));
+    const [settings, profile] = await Promise.all([api.getSettings(sid), orNoDataset(api.getDataset(sid))]);
+    set({ settings });
     if (!profile) {
       set({ profile: null });
       return;
