@@ -1,5 +1,5 @@
 """Process listing, streaming runs (SSE) and cached results."""
-import pytest
+import numpy as np
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
 
@@ -114,3 +114,11 @@ def test_llm_process_unavailable_without_key_or_factory(tmp_path, monkeypatch):
     llm = by_name["context_aware_cleaning_plan"]
     assert llm["available"] is False
     assert llm["unavailable_reason"] == "Needs a GROQ_API_KEY in your .env file"
+
+
+def test_results_serialize_numpy_and_nan(client, sid):
+    client.app.state.store.get(sid).results["raw"] = {
+        "n": np.int64(3), "bad": float("nan"), "arr": np.array([1, 2])}
+    r = client.get(f"/api/sessions/{sid}/results")
+    assert r.status_code == 200
+    assert r.json() == {"raw": {"n": 3, "bad": None, "arr": [1, 2]}}

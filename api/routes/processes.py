@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sse_starlette.sse import EventSourceResponse
 
 import src.bootstrap  # noqa: F401  (registers every built-in process)
-from api.encoding import sse
+from api.encoding import SafeJSONResponse, sse
 from api.llm import LLMFactory, default_llm_factory, llm_available, make_llm_fn
 from api.routes.sessions import get_session
 from api.schemas import ProcessOut, RunIn
@@ -106,6 +106,8 @@ def _run_events(session: Session, names: list[str], factory: LLMFactory | None) 
     yield sse("done", {})
 
 
-@router.get("/sessions/{sid}/results")
-def get_results(session: Session = Depends(get_session)) -> dict:
-    return session.results
+@router.get("/sessions/{sid}/results", response_model=None)
+def get_results(session: Session = Depends(get_session)):
+    # Returned as a Response directly: FastAPI would otherwise run jsonable_encoder
+    # (or a pydantic response model) over raw artifacts (numpy, NaN, frames) first and 500.
+    return SafeJSONResponse(session.results)
