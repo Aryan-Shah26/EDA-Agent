@@ -45,7 +45,10 @@ def test_validation_error_is_422_with_first_message(client, sid):
     assert isinstance(r.json()["error"], str) and r.json()["error"]
 
 
-def test_unhandled_exception_is_500_generic(tmp_path):
+def test_unhandled_exception_is_500_generic(tmp_path, monkeypatch):
+    # A built web/dist would mount static files at "/" inside create_app and shadow the
+    # route added below, so point the mount at a directory that never exists.
+    monkeypatch.setattr("api.main.WEB_DIST", tmp_path / "no-dist")
     app = create_app(SessionStore(str(tmp_path)), checkpointer=InMemorySaver())
 
     @app.get("/api/boom")
