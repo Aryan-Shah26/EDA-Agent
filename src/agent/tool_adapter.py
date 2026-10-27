@@ -17,7 +17,7 @@ from traccia import observe
 
 from ..tools.registry import REGISTRY, ProcessSpec, ProcessCost
 from ..tools.sandbox import run_sandboxed, run_with_self_correction
-from ..tools.summaries import summarize
+from ..tools.summaries import MAX_SUMMARY_CHARS, summarize
 from ..ingestion.data_context import DataContextObject
 
 _COST_NOTE = {
@@ -25,6 +25,9 @@ _COST_NOTE = {
     ProcessCost.LLM: "calls an LLM - only use if the question actually needs it",
     ProcessCost.NETWORK: "calls an external search API - only use if needed",
 }
+
+
+_SANDBOX_TRUNCATION = "… [truncated; full result shown in the UI]"
 
 
 class _NoArgs(BaseModel):
@@ -76,7 +79,8 @@ def build_sandbox_tool(dco: DataContextObject, fix_fn: Optional[Callable[[str, s
     def _run(code: str) -> tuple[str, dict[str, Any]]:
         """Returns (text, artifact): the text is a formatted string so the
         agent can narrate it directly rather than receiving an opaque dict
-        blob; the artifact carries the full outcome for the UI."""
+        blob, capped at MAX_SUMMARY_CHARS; the artifact carries the full
+        outcome for the UI."""
         import json as _json
         if fix_fn is not None:
             payload = run_with_self_correction(code, dco, fix_fn)
@@ -87,7 +91,7 @@ def build_sandbox_tool(dco: DataContextObject, fix_fn: Optional[Callable[[str, s
         violations = payload.get("violations") or []
         artifact = {
             "type": "sandbox_result",
-            "code": code,
+            "code": payload.get("code", code),  # self-correction may have rewritten it
             "success": bool(payload["success"]),
             "result": result,
             "stdout": payload.get("stdout") or "",
@@ -104,6 +108,8 @@ def build_sandbox_tool(dco: DataContextObject, fix_fn: Optional[Callable[[str, s
             text = _json.dumps(result, indent=2, default=str)
         except Exception:
             text = str(result)
+        if len(text) > MAX_SUMMARY_CHARS:
+            text = text[:MAX_SUMMARY_CHARS - len(_SANDBOX_TRUNCATION)] + _SANDBOX_TRUNCATION
         return text, artifact
 
     return StructuredTool.from_function(

@@ -247,7 +247,8 @@ def run_with_self_correction(code: str, dco, fix_fn, max_attempts: int = None) -
     """
     Runs `code` sandboxed; on failure, calls fix_fn(code, feedback) ->
     corrected code and retries, up to max_attempts (CONFIG.sandbox default)
-    before surfacing the last failure as-is. fix_fn is injected, not
+    before surfacing the last failure as-is. The returned payload's "code" is
+    the final variant that ran. fix_fn is injected, not
     imported - same provider-agnostic pattern as context_lookup.py - so
     this module has no dependency on which LLM does the fixing.
     """
@@ -259,6 +260,7 @@ def run_with_self_correction(code: str, dco, fix_fn, max_attempts: int = None) -
         result = run_sandboxed(current_code, dco)
         if result["success"] or attempt == max_attempts:
             result["attempts"] = attempt + 1
+            result["code"] = current_code  # the code that produced this result
             return result
         feedback = result.get("error") or "; ".join(result.get("violations", []))
         current_code = fix_fn(current_code, feedback)

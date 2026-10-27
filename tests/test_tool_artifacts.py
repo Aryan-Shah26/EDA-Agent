@@ -41,3 +41,17 @@ def test_sandbox_tool_artifact_shape(sample_dco, roomy_sandbox):
 def test_sandbox_violation_is_reported(sample_dco):
     msg = _call(build_sandbox_tool(sample_dco), {"code": "import os"})
     assert msg.artifact["success"] is False and "security" in msg.content.lower()
+
+
+def test_sandbox_text_is_capped_but_artifact_is_complete(sample_dco, roomy_sandbox):
+    msg = _call(build_sandbox_tool(sample_dco), {"code": "result = list(range(2000))"})
+    assert len(msg.content) <= 2000
+    assert "truncated" in msg.content
+    assert msg.artifact["result"] == list(range(2000))
+
+
+def test_sandbox_artifact_carries_self_corrected_code(sample_dco, roomy_sandbox):
+    tool = build_sandbox_tool(sample_dco, fix_fn=lambda code, feedback: "result = 1")
+    msg = _call(tool, {"code": "result = undefined_name"})
+    assert msg.artifact["success"] is True
+    assert msg.artifact["code"] == "result = 1"
