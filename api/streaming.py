@@ -11,6 +11,13 @@ proposed by `agent` become `tool_start`, ToolMessages from `tools` become
 that raises aborts the run before `tools` reports, so its still-running calls
 are closed as `tool_end` errors ahead of the `error` event.
 
+Approvals (spec §4.3): with HITL on, proposed calls wait at `human_approval`
+instead of starting. `finish` then stores them in `session.pending_calls` and
+emits `approval_required`. The approval request resumes the graph through the
+same mapping, first emitting `tool_start` for each stored call (`resume`). A
+rejection's ToolMessages come from node `human_approval`, not `tools`, and
+close those calls as `rejected`.
+
 `ChatEventMapper` is pure bookkeeping (events plus the session's feed cards and
 transcript); `stream_chat` drives the graph, turns exceptions into `error`
 events and stops emitting if the dataset is replaced mid-stream.
@@ -58,13 +65,19 @@ class ChatEventMapper:
                     events += self._on_agent(messages)
                 elif node == "tools":
                     events += self._on_tools(messages)
+                elif node == "human_approval":
+                    events += self._on_rejected(messages)
             return events
         return []
 
     def finish(self, graph, config: dict) -> list[Event]:
-        if "human_approval" in graph.get_state(config).next:
-            # Paused for approval: no answer yet; the approval flow resumes the turn.
-            return [("done", {})]
+        state = graph.get_state(config)
+        if "human_approval" in state.next:
+            # Paused for approval: no answer yet; POST /chat/approval resumes the turn.
+            calls = [{"call_id": tc["id"], "name": tc["name"], "args": tc["args"]}
+                     for tc in state.values["messages"][-1].tool_calls]
+            self.session.pending_calls = calls
+            return [("approval_required", {"calls": calls}), ("done", {})]
         content = self.answer or NO_RESPONSE
         self.session.messages.append({"role": "assistant", "content": content})
         return [("message_done", {"content": content}), ("done", {})]
@@ -77,6 +90,11 @@ class ChatEventMapper:
             "summary": None, "artifact": None, "duration_ms": None, "created_at": time.time(),
         }
         return ("tool_start", {"call_id": call_id, "name": name, "args": args})
+
+    def resume(self) -> list[Event]:
+        """`tool_start` for every call awaiting approval, which this run decides."""
+        calls, self.session.pending_calls = self.session.pending_calls, []
+        return [self.start_call(c["call_id"], c["name"], c["args"]) for c in calls]
 
     def _on_message(self, msg: Any, meta: dict) -> list[Event]:
         # AIMessageChunk subclasses AIMessage; ToolMessages from the tools node are skipped.
@@ -105,6 +123,11 @@ class ChatEventMapper:
                                              msg.content, msg.artifact))
         return events
 
+    def _on_rejected(self, messages: list) -> list[Event]:
+        # The rejection path injects one ToolMessage per declined call.
+        return [self._end_call(msg.tool_call_id, msg.name, "rejected", msg.content, None)
+                for msg in messages if isinstance(msg, ToolMessage)]
+
     def fail_pending(self, message: str) -> list[Event]:
         """`tool_end` (error) for every call started but not finished, e.g. when a tool raised."""
         return [self._end_call(call_id, self.session.feed[call_id]["name"], "error", message, None)
@@ -131,16 +154,21 @@ def error_message(exc: Exception) -> str:
 
 
 def stream_chat(
-    session: Session, graph, graph_input: Any, config: dict, generation: int | None = None
+    session: Session, graph, graph_input: Any, config: dict, generation: int | None = None,
+    resume: bool = False,
 ) -> Iterator[dict]:
     """Run one chat turn and yield SSE dicts, always ending with `done`.
 
     `generation` is the dataset generation the request was made against (defaults
     to the current one); if a new upload replaces the dataset, emission stops and
-    nothing more is written to the session.
+    nothing more is written to the session. `resume` marks an approval run
+    (`graph_input` is a `Command(resume=...)`): the pending calls start first.
     """
     generation = session.generation if generation is None else generation
     mapper = ChatEventMapper(session)
+    if resume and session.generation == generation:
+        for event, payload in mapper.resume():
+            yield sse(event, payload)
     stream = graph.stream(graph_input, config, stream_mode=["messages", "updates"])
     try:
         for mode, chunk in stream:

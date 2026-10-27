@@ -94,3 +94,37 @@ class RunIn(BaseModel):
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1)
+
+
+class ApprovalIn(BaseModel):
+    approved: bool
+
+
+class ChatMessageOut(BaseModel):
+    role: str                                # "user" | "assistant"
+    content: str
+
+
+class PendingCall(BaseModel):
+    """A proposed tool call waiting for approval."""
+    call_id: str
+    name: str
+    args: dict[str, Any]
+
+
+class FeedCard(BaseModel):
+    call_id: str
+    name: str | None
+    args: dict[str, Any]
+    status: str                              # "running" | "done" | "error" | "rejected"
+    summary: Any = None
+    artifact: Any = None                     # the process result dict ({type: ...})
+    duration_ms: int | None
+    created_at: float
+
+
+class ChatHistory(BaseModel):
+    """`GET /chat`: what a page reload needs to restore the conversation."""
+    messages: list[ChatMessageOut]
+    feed: list[FeedCard]                     # newest first
+    pending_approval: list[PendingCall] | None

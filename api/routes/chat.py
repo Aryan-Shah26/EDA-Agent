@@ -1,28 +1,36 @@
 """
-Chat route: one agent turn streamed as SSE (spec §3.3, §4.1).
+Chat routes: one agent turn streamed as SSE, approvals, and history (spec §3.3, §4.1, §4.3).
 
-One reply streams per session at a time: the route takes `chat_lock` without
-blocking (409 if held) before the response starts, and the stream generator
-releases it in `finally`, so it is freed when the turn ends or the client
-disconnects. The route primes the generator (runs it to a first, unsent `yield`
+One reply streams per session at a time: `POST /chat` and `POST /chat/approval`
+take `chat_lock` without blocking (409 if held) before the response starts, and
+the stream generator releases it in `finally`, so it is freed when the turn ends
+or the client disconnects. The route primes the generator (runs it to a first, unsent `yield`
 inside its `try`) before handing it over: a generator that never started ignores
 `close()`/GC, so an unprimed one dropped before its first `next()` would hold
 the lock forever. Everything that can fail after that point (no model, graph build,
 the run itself) is reported as `error` then `done` inside the stream. The
 dataset, thread and generation are captured when the request is handled, so a
 turn racing a new upload never writes into the new dataset's state.
+
+An approval resumes the paused turn with `Command(resume=approved)`; whether a
+call is pending is checked under the lock, since the previous holder clears it.
+`GET /chat` serves the transcript, feed and pending calls so a reload can
+restore the chat. It snapshots that state (a stream thread may be mutating it)
+and returns `SafeJSONResponse` directly: artifacts hold numpy values that
+FastAPI's own encoding rejects.
 """
 from collections.abc import Iterator
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.types import Command
 from sse_starlette.sse import EventSourceResponse
 
-from api.encoding import sse
+from api.encoding import SafeJSONResponse, sse
 from api.llm import LLMFactory, get_session_graph, request_llm_factory
 from api.routes.sessions import get_session
-from api.schemas import ChatIn
+from api.schemas import ApprovalIn, ChatHistory, ChatIn
 from api.sessions import Session
 from api.streaming import error_message, stream_chat
 
@@ -30,6 +38,7 @@ router = APIRouter(prefix="/api")
 
 NO_KEY = "Chat needs a GROQ_API_KEY in your .env file."
 BUSY = "A reply is already streaming"
+NOTHING_PENDING = "No tool call is waiting for approval"
 
 
 @router.post("/sessions/{sid}/chat")
@@ -57,15 +66,51 @@ def _start_turn(
     """
     session.messages.append({"role": "user", "content": message})
     graph_input = {"messages": [HumanMessage(message)], "dco": session.dco}
+    return _primed_events(session, graph_input, factory, checkpointer)
+
+
+@router.post("/sessions/{sid}/chat/approval")
+def post_approval(body: ApprovalIn, request: Request, session: Session = Depends(get_session)):
+    if not session.chat_lock.acquire(blocking=False):
+        raise HTTPException(409, BUSY)
+    try:
+        if not session.pending_calls:
+            raise HTTPException(409, NOTHING_PENDING)
+        events = _primed_events(session, Command(resume=body.approved),
+                                request_llm_factory(request), request.app.state.checkpointer,
+                                resume=True)
+    except BaseException:
+        session.chat_lock.release()
+        raise
+    return EventSourceResponse(events)
+
+
+@router.get("/sessions/{sid}/chat", response_model=None,
+            responses={200: {"model": ChatHistory}})
+def get_chat(session: Session = Depends(get_session)):
+    feed = [dict(card) for card in reversed(list(session.feed.values()))]
+    return SafeJSONResponse({
+        "messages": [dict(m) for m in list(session.messages)],
+        "feed": feed,
+        "pending_approval": list(session.pending_calls) or None,
+    })
+
+
+def _primed_events(
+    session: Session, graph_input: dict | Command, factory: LLMFactory | None,
+    checkpointer: BaseCheckpointSaver, resume: bool = False,
+) -> Iterator[dict]:
+    """The run's event stream, primed so it owns (and will release) `chat_lock`."""
     config = {"configurable": {"thread_id": session.thread_id}}
-    events = _chat_events(session, graph_input, config, session.generation, factory, checkpointer)
+    events = _chat_events(session, graph_input, config, session.generation,
+                          factory, checkpointer, resume)
     next(events)  # enter the generator's try; the primed None is never sent
     return events
 
 
 def _chat_events(
-    session: Session, graph_input: dict, config: dict, generation: int,
-    factory: LLMFactory | None, checkpointer: BaseCheckpointSaver,
+    session: Session, graph_input: dict | Command, config: dict, generation: int,
+    factory: LLMFactory | None, checkpointer: BaseCheckpointSaver, resume: bool,
 ) -> Iterator[dict]:
     try:
         yield None  # priming point, see module docstring
@@ -79,6 +124,6 @@ def _chat_events(
             yield sse("error", {"message": error_message(exc)})
             yield sse("done", {})
             return
-        yield from stream_chat(session, graph, graph_input, config, generation)
+        yield from stream_chat(session, graph, graph_input, config, generation, resume)
     finally:
         session.chat_lock.release()
