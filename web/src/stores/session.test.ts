@@ -268,6 +268,42 @@ describe("updateSettings", () => {
   });
 });
 
+describe("refreshProfile", () => {
+  it("replaces the profile with the server's current one", async () => {
+    useSession.setState({ sid: "s1", profile });
+    const fresh = { ...profile, n_rows: 6000 } as DatasetProfile;
+    mocked.getDataset.mockResolvedValue(fresh);
+
+    await useSession.getState().refreshProfile();
+
+    expect(mocked.getDataset).toHaveBeenCalledWith("s1");
+    expect(useSession.getState().profile).toBe(fresh);
+  });
+
+  it("drops a profile that arrives after the dataset changed", async () => {
+    useSession.setState({ sid: "s1", profile });
+    let resolve: (p: DatasetProfile) => void = () => {};
+    mocked.getDataset.mockReturnValue(new Promise((r) => (resolve = r)));
+
+    const pending = useSession.getState().refreshProfile();
+    useSession.getState().resetForNewDataset();
+    resolve({ ...profile, n_rows: 1 } as DatasetProfile);
+    await pending;
+
+    expect(useSession.getState().profile).toBeNull();
+  });
+
+  it("toasts and keeps the profile when the refresh fails", async () => {
+    useSession.setState({ sid: "s1", profile });
+    mocked.getDataset.mockRejectedValue(new Error("boom"));
+
+    await useSession.getState().refreshProfile();
+
+    expect(toast.error).toHaveBeenCalledWith("boom");
+    expect(useSession.getState().profile).toBe(profile);
+  });
+});
+
 describe("setTab", () => {
   it("switches the active tab", () => {
     useSession.getState().setTab("feed");

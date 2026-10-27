@@ -40,6 +40,8 @@ interface SessionState {
   bootstrap: () => Promise<void>;
   loadDataset: (source: File | "sample") => Promise<void>;
   newSession: () => Promise<void>;
+  /** Re-read the profile from the server (e.g. after a dictionary changed column descriptions). */
+  refreshProfile: () => Promise<void>;
   setTab: (tab: Tab) => void;
   updateSettings: (partial: Partial<Settings>) => Promise<void>;
   /** Register a request/stream controller so a dataset change can abort it. */
@@ -204,6 +206,17 @@ export const useSession = create<SessionState>()((set, get) => {
         report(e);
       } finally {
         set({ loading: false });
+      }
+    },
+
+    async refreshProfile() {
+      const { sid, generation } = get();
+      if (!sid) return;
+      try {
+        const profile = await api.getDataset(sid);
+        if (get().generation === generation) set({ profile });
+      } catch (e) {
+        report(e);
       }
     },
 
