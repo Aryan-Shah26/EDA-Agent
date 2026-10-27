@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DatasetProfile } from "@/api/types";
+import type { DatasetProfile, TargetConfirmed } from "@/api/types";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 vi.mock("@/api/client", async (importOriginal) => {
@@ -165,6 +165,14 @@ describe("resetForNewDataset", () => {
     expect(s.results).toEqual({});
     expect(s.chat.messages).toEqual([]);
   });
+
+  it("forgets the confirmed target's details", () => {
+    useSession.setState({ targetInfo: { column: "churned" } as TargetConfirmed });
+
+    useSession.getState().resetForNewDataset();
+
+    expect(useSession.getState().targetInfo).toBeNull();
+  });
 });
 
 describe("loadDataset", () => {
@@ -308,5 +316,34 @@ describe("setTab", () => {
   it("switches the active tab", () => {
     useSession.getState().setTab("feed");
     expect(useSession.getState().activeTab).toBe("feed");
+  });
+});
+
+describe("setTarget", () => {
+  const confirmed: TargetConfirmed = {
+    column: "churned",
+    problem_type: "binary_classification",
+    class_counts: { "0": 4600, "1": 400 },
+    health: { column: "churned", null_pct: 0, distinct_count: 2, flags: [], recommendations: [] },
+  };
+  const withTarget = {
+    ...profile,
+    target: { column: null, confirmed_by_user: false, candidates: [], health: null },
+  } as unknown as DatasetProfile;
+
+  it("keeps the confirmation and syncs profile.target so other tabs see it", () => {
+    useSession.setState({ profile: withTarget });
+
+    useSession.getState().setTarget(confirmed);
+
+    const s = useSession.getState();
+    expect(s.targetInfo).toBe(confirmed);
+    expect(s.profile?.target).toMatchObject({ column: "churned", confirmed_by_user: true, health: confirmed.health });
+  });
+
+  it("is a no-op for the profile when none is loaded", () => {
+    useSession.getState().setTarget(confirmed);
+
+    expect(useSession.getState().profile).toBeNull();
   });
 });

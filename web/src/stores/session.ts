@@ -9,7 +9,7 @@
 import { toast } from "sonner";
 import { create } from "zustand";
 import { ApiError, api } from "@/api/client";
-import type { ChatHistory, DatasetProfile, ProcessInfo, ProcessOutcome, Settings } from "@/api/types";
+import type { ChatHistory, DatasetProfile, ProcessInfo, ProcessOutcome, Settings, TargetConfirmed } from "@/api/types";
 import { type ChatState, initialChatState } from "./chatReducer";
 
 export type Tab = "overview" | "target" | "analyses" | "automl" | "feed";
@@ -32,6 +32,8 @@ interface SessionState {
   durations: Record<string, number>;
   /** Process names with a run in flight; lives here so it survives tab/segment unmounts. */
   running: Set<string>;
+  /** The last target confirmation (problem type, class counts); the profile alone doesn't carry these. */
+  targetInfo: TargetConfirmed | null;
   settings: Settings;
   activeTab: Tab;
   chat: ChatState;
@@ -42,6 +44,8 @@ interface SessionState {
   newSession: () => Promise<void>;
   /** Re-read the profile from the server (e.g. after a dictionary changed column descriptions). */
   refreshProfile: () => Promise<void>;
+  /** Record a confirmed target and mirror it into `profile.target` so every tab sees it. */
+  setTarget: (confirmed: TargetConfirmed) => void;
   setTab: (tab: Tab) => void;
   updateSettings: (partial: Partial<Settings>) => Promise<void>;
   /** Register a request/stream controller so a dataset change can abort it. */
@@ -152,6 +156,7 @@ export const useSession = create<SessionState>()((set, get) => {
     results: {},
     durations: {},
     running: new Set(),
+    targetInfo: null,
     settings: DEFAULT_SETTINGS,
     activeTab: "overview",
     chat: initialChatState,
@@ -220,6 +225,16 @@ export const useSession = create<SessionState>()((set, get) => {
       }
     },
 
+    setTarget(confirmed) {
+      set((s) => ({
+        targetInfo: confirmed,
+        profile: s.profile && {
+          ...s.profile,
+          target: { ...s.profile.target, column: confirmed.column, confirmed_by_user: true, health: confirmed.health },
+        },
+      }));
+    },
+
     setTab: (activeTab) => set({ activeTab }),
 
     async updateSettings(partial) {
@@ -277,6 +292,7 @@ export const useSession = create<SessionState>()((set, get) => {
         results: {},
         durations: {},
         running: new Set(),
+        targetInfo: null,
         chat: initialChatState,
         activeTab: "overview",
       }));

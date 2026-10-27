@@ -2,6 +2,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 import { AnalysesTab } from "@/pages/AnalysesTab"
 import { AutomlTab } from "@/pages/AutomlTab"
 import { OverviewTab } from "@/pages/OverviewTab"
+import { TargetTab } from "@/pages/TargetTab"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { type Tab, useSession } from "@/stores/session"
 
@@ -15,11 +16,12 @@ const TABS: { value: Tab; label: string }[] = [
 
 const PANELS: Partial<Record<Tab, React.ReactNode>> = {
   overview: <OverviewTab />,
+  target: <TargetTab />,
   analyses: <AnalysesTab />,
   automl: <AutomlTab />,
 }
 
-/** Chat on the left, canvas tabs on the right. Remaining panel contents arrive in Tasks 17-18. */
+/** Chat on the left, canvas tabs on the right. Remaining panel contents arrive in Task 18. */
 export function Workspace() {
   const activeTab = useSession((s) => s.activeTab)
   const setTab = useSession((s) => s.setTab)
