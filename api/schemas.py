@@ -1,7 +1,7 @@
 """Pydantic request/response models for the API."""
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class SessionOut(BaseModel):
@@ -90,3 +90,7 @@ class ProcessOut(BaseModel):
 
 class RunIn(BaseModel):
     processes: list[str]
+
+
+class ChatIn(BaseModel):
+    message: str = Field(min_length=1)

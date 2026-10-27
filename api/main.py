@@ -17,6 +17,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api.encoding import SafeJSONResponse
 from api.llm import LLMFactory
+from api.routes import chat as chat_routes
 from api.routes import context as context_routes
 from api.routes import dataset as dataset_routes
 from api.routes import processes as processes_routes
@@ -66,6 +67,7 @@ def create_app(
     app.include_router(target_routes.router)
     app.include_router(processes_routes.router)
     app.include_router(context_routes.router)
+    app.include_router(chat_routes.router)
 
     if (WEB_DIST / "index.html").is_file():
         app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")
