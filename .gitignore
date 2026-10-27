@@ -10,3 +10,8 @@ benchmark_fixed.zip
 /benchmarks
 test_wide.py
 /scratch
+%SystemDrive%/
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/

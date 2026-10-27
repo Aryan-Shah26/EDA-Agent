@@ -213,9 +213,8 @@ class TestProfiler:
 
     def test_get_class_counts(self, sample_csv):
         counts = get_class_counts(sample_csv, "target")
-        assert "yes" in counts
-        assert "no" in counts
-        assert counts["yes"] + counts["no"] == 100
+        # DuckDB infers yes/no as BOOLEAN, so the keys are True/False.
+        assert counts[True] == 50 and counts[False] == 50
 
 
 # ============================================================================
@@ -646,8 +645,8 @@ class TestAgentGraph:
     def test_build_graph_with_tools(self):
         mock_llm = MagicMock()
         mock_llm.bind_tools = MagicMock(return_value=mock_llm)
-        mock_tool = MagicMock()
-        mock_tool.name = "test_tool"
+        from langchain_core.tools import StructuredTool
+        mock_tool = StructuredTool.from_function(func=lambda: "ok", name="test_tool", description="test")
         graph = build_graph(llm=mock_llm, tools=[mock_tool])
         assert graph is not None
 

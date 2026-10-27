@@ -16,3 +16,8 @@ matplotlib
 plotly
 altair
 traccia
+fastapi
+uvicorn[standard]
+sse-starlette
+python-multipart
+httpx
