@@ -162,7 +162,10 @@ def summarize(name: str, result: Any) -> str:
     else:
         rtype = result.get("type")
         helper = _HELPERS.get(rtype) if isinstance(rtype, str) else None
-        text = helper(result) if helper else _other(name, result)
+        try:
+            text = helper(result) if helper else _other(name, result)
+        except Exception as e:  # malformed payload must not crash the tool wrapper
+            text = f"{_other(name, result)} (summary failed: {type(e).__name__}: {e})"
         if result.get("note"):
             text = f"{result['note']}\n{text}"
     if len(text) > MAX_SUMMARY_CHARS:

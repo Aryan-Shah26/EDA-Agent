@@ -52,6 +52,19 @@ def test_everything_is_capped():
     assert len(summarize("t", huge)) <= MAX_SUMMARY_CHARS
 
 
+def test_malformed_payloads_never_raise():
+    bad = [
+        {"type": "multi_chart", "data": {"a": {"kind": "histogram", "counts": [], "bin_edges": [0]}}},
+        {"type": "multi_chart", "data": {"a": "not a dict"}},
+        {"type": "table", "data": 5},
+        {"type": "altair_boxplots", "data": {"a": ["x", "y"]}},
+        {"type": "heatmap", "columns": ["a", "b", "c"], "matrix": [[1.0]]},
+    ]
+    for payload in bad:
+        s = summarize("t", payload)
+        assert isinstance(s, str) and s and "keys" in s
+
+
 def test_exception_and_unknown_type():
     assert "boom" in summarize("t", ValueError("boom"))
     assert "keys" in summarize("t", {"type": "mystery", "payload": [1, 2, 3]})
