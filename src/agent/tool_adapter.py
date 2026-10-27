@@ -9,6 +9,7 @@ boundary, not a runtime error the LLM has to recover from.
 from typing import Optional, Callable
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
+from traccia import observe
 
 from ..tools.registry import REGISTRY, ProcessSpec, ProcessCost
 from ..tools.sandbox import run_sandboxed, run_with_self_correction
@@ -64,6 +65,7 @@ def build_sandbox_tool(dco: DataContextObject, fix_fn: Optional[Callable[[str, s
     risk than a fixed registered function, so it's opt-in via enable_sandbox=
     rather than always offered.
     """
+    @observe(name="run_python_code", as_type="tool")
     def _run(code: str) -> str:
         """Returns result as a formatted string so the agent can narrate it
         directly rather than receiving an opaque dict blob."""

@@ -1,6 +1,8 @@
 import re
 import json
+from traccia import observe
 
+@observe(skip_args=["text_content"])
 def parse_domain_dictionary(text_content: str, columns: list) -> dict:
     """
     Uses a fast LLM pass to map an uploaded text data dictionary 

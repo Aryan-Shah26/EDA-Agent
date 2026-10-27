@@ -10,6 +10,7 @@ import os
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from ..config import CONFIG
+from ..observability import tracing_callbacks
 
 load_dotenv()  # no-op if already loaded; safe to call multiple times
 
@@ -30,4 +31,5 @@ def get_llm(task: str = "reasoning", **kwargs) -> ChatGroq:
     models = CONFIG.llm.models
     if task not in models:
         raise ValueError(f"Unknown task '{task}', expected one of {list(models)}")
-    return ChatGroq(model=models[task], api_key=get_api_key(), **kwargs)
+    callbacks = tracing_callbacks() + list(kwargs.pop("callbacks", None) or [])
+    return ChatGroq(model=models[task], api_key=get_api_key(), callbacks=callbacks or None, **kwargs)

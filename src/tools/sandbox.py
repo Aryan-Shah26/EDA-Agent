@@ -18,6 +18,7 @@ import json
 import os
 
 import subprocess
+from traccia import observe
 import sys
 import uuid
 
@@ -32,6 +33,7 @@ ALLOWED_IMPORTS = {"pandas", "numpy", "math", "statistics", "json", "datetime", 
 BANNED_CALLS = {
     "eval", "exec", "compile", "__import__", "open", "input",
     "vars", "globals", "locals", "getattr", "setattr", "delattr",
+    "breakpoint",
 }
 
 # Static, non-user-controlled. User code is read from a separate file at
@@ -39,9 +41,24 @@ BANNED_CALLS = {
 # no template-injection/escaping surface between this script and the code
 # it's about to run.
 RUNNER_SCRIPT = '''
-import os, json, traceback
+import os, json, traceback, threading, time
 import pandas as pd
 import numpy as np
+
+max_mem_mb = int(os.environ.get("SANDBOX_MAX_MEM_MB", 512))
+
+def watchdog():
+    import psutil
+    p = psutil.Process()
+    while True:
+        try:
+            if p.memory_info().rss > max_mem_mb * 1024 * 1024:
+                os._exit(1)
+        except Exception:
+            pass
+        time.sleep(0.05)
+
+threading.Thread(target=watchdog, daemon=True).start()
 
 sample_path = os.environ["SANDBOX_SAMPLE_PATH"]
 output_path = os.environ["SANDBOX_OUTPUT_PATH"]
@@ -66,7 +83,8 @@ safe_builtins = {
     "tuple": tuple, "sum": sum, "min": min, "max": max, "sorted": sorted,
     "enumerate": enumerate, "zip": zip, "map": map, "filter": filter,
     "abs": abs, "round": round, "int": int, "float": float, "str": str,
-    "bool": bool, "print": print, "isinstance": isinstance,
+    "bool": bool, "print": print, "isinstance": isinstance, "type": type,
+    "hasattr": hasattr,
     "Exception": Exception, "ValueError": ValueError, "TypeError": TypeError, "KeyError": KeyError,
     "__import__": _safe_import,
 }
@@ -116,9 +134,16 @@ def validate_code(code: str) -> list[str]:
             root = (node.module or "").split(".")[0]
             if root not in ALLOWED_IMPORTS:
                 violations.append(f"disallowed import: {node.module}")
+            # Block wildcard imports regardless of module — they can import
+            # names that shadow safe_builtins or leak privileged objects.
+            if any(alias.name == "*" for alias in node.names):
+                violations.append(f"wildcard import not allowed: from {node.module} import *")
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             if node.func.id in BANNED_CALLS:
                 violations.append(f"disallowed call: {node.func.id}()")
+        elif isinstance(node, ast.Name):
+            if node.id == "__builtins__":
+                violations.append("disallowed dunder attribute access: __builtins__")
         elif isinstance(node, ast.Attribute):
             if node.attr.startswith("__") and node.attr.endswith("__"):
                 violations.append(f"disallowed dunder attribute access: .{node.attr}")
@@ -138,6 +163,7 @@ def _limit_resources():
     resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
 
 
+@observe(skip_args=["dco"])
 def run_sandboxed(code: str, dco, scratch_dir: str = None) -> dict:
     """
     Validates `code`; only if it passes does a subprocess get spawned at
@@ -176,6 +202,7 @@ def run_sandboxed(code: str, dco, scratch_dir: str = None) -> dict:
         "SANDBOX_SAMPLE_PATH": dco.reservoir_sample_path,
         "SANDBOX_OUTPUT_PATH": output_path,
         "SANDBOX_CODE_PATH": code_path,
+        "SANDBOX_MAX_MEM_MB": str(CONFIG.sandbox.max_memory_mb),
     }
 
     try:
@@ -215,6 +242,7 @@ def run_sandboxed(code: str, dco, scratch_dir: str = None) -> dict:
     payload.setdefault("violations", [])
     return payload
 
+@observe(skip_args=["dco", "fix_fn"])
 def run_with_self_correction(code: str, dco, fix_fn, max_attempts: int = None) -> dict:
     """
     Runs `code` sandboxed; on failure, calls fix_fn(code, feedback) ->

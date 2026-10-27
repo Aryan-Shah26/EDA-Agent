@@ -5,3 +5,8 @@ __pycache__/
 *.sqlite
 /tmp/eda_agent_samples/
 venv/
+results.json
+benchmark_fixed.zip
+/benchmarks
+test_wide.py
+/scratch

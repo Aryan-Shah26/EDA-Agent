@@ -15,3 +15,4 @@ psutil
 matplotlib
 plotly
 altair
+traccia

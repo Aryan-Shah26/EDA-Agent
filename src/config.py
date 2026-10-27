@@ -34,8 +34,8 @@ class MemoryConfig:
 @dataclass
 class SandboxConfig:
     max_cpu_seconds: int = 10
-    max_memory_mb: int = 512
-    timeout_seconds: int = 15
+    max_memory_mb: int = 50
+    timeout_seconds: int = 10
     max_self_correct_attempts: int = 2
 
 
@@ -43,9 +43,9 @@ class SandboxConfig:
 class LLMConfig:
     # [Unverified] model IDs - check console.groq.com/docs/models before relying on these.
     models: dict = field(default_factory=lambda: {
-        "fast": "llama-3.1-8b-instant",
-        "reasoning": "llama-3.3-70b-versatile",
-        "vision": "llama-3.2-90b-vision-preview",
+        "fast": "openai/gpt-oss-20b",
+        "reasoning": "openai/gpt-oss-120b",
+        "vision": "meta-llama/llama-4-scout-17b-16e-instruct",  # gpt-oss is text-only
     })
 
 

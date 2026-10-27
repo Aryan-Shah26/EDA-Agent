@@ -9,10 +9,12 @@ reservoir sample - a 0.1% minority class can be entirely absent from a
 10k-row sample of a multi-million row file.
 """
 import math
+from traccia import observe
 from ..ingestion.data_context import DataContextObject
 from ..config import CONFIG
 
 
+@observe(skip_args=["dco"])
 def audit_target_health(dco: DataContextObject, column: str, class_counts: dict | None = None) -> dict:
     """
     Unconditional health check on `column`, regardless of how it was chosen

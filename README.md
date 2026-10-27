@@ -177,7 +177,7 @@ python -m pytest tests/ -v
 |-----------|-----------|
 | Profiling | DuckDB (out-of-core, single-pass SQL) |
 | Agent Framework | LangGraph + LangChain |
-| LLM Provider | Groq (Llama 3.x models) |
+| LLM Provider | Groq (gpt-oss-120b / gpt-oss-20b; Llama 4 Scout for vision) |
 | UI | Streamlit |
 | ML | scikit-learn |
 | Data | pandas, pyarrow, numpy |

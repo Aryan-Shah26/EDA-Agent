@@ -8,6 +8,7 @@ Integrates ChatMemory for rolling conversation context.
 """
 import streamlit as st
 from langchain_core.messages import HumanMessage, AIMessage
+from traccia import observe, get_current_span
 
 from src.agent.graph import build_graph
 from src.agent.llm_router import get_llm
@@ -111,9 +112,11 @@ def render_chat_section():
         st.session_state.chat_messages.append({"role": "assistant", "content": response})
 
 
+@observe(name="chat_turn", skip_args=["graph", "memory"])
 def _invoke_agent(graph, user_msg: str, memory: ChatMemory) -> str:
     """Run one turn through the LangGraph agent and return the final
-    assistant text."""
+    assistant text. Root span of the trace for this turn."""
+    get_current_span().set_attribute("session.id", st.session_state.session_id)
     dco = st.session_state.dco
     config = {"configurable": {"thread_id": st.session_state.session_id}}
 
@@ -143,6 +146,15 @@ def _invoke_agent(graph, user_msg: str, memory: ChatMemory) -> str:
         return f"**Agent error:** {e}"
 
 
+@observe(name="hitl_resume", skip_args=["graph", "config"], skip_result=True)
+def _resume_agent(graph, config: dict, approved: bool):
+    """Resumes a graph paused at human_approval - its own trace, since the
+    original chat_turn span ended when the graph interrupted."""
+    from langgraph.types import Command
+    get_current_span().set_attribute("session.id", st.session_state.session_id)
+    return graph.invoke(Command(resume=approved), config=config)
+
+
 def _handle_hitl(graph, chat_container):
     """If the graph is paused for human approval, render the pending
     tool calls and approve/reject buttons."""
@@ -169,8 +181,7 @@ def _handle_hitl(graph, chat_container):
         col1, col2 = st.columns(2)
         with col1:
             if st.button("✅ Approve", type="primary", key="hitl_approve"):
-                from langgraph.types import Command
-                result = graph.invoke(Command(resume=True), config=config)
+                result = _resume_agent(graph, config, approved=True)
                 ai_msgs = [m for m in result["messages"]
                            if isinstance(m, AIMessage) and m.content and not getattr(m, 'tool_calls', None)]
                 if ai_msgs:
@@ -181,8 +192,7 @@ def _handle_hitl(graph, chat_container):
                 st.rerun()
         with col2:
             if st.button("❌ Reject", key="hitl_reject"):
-                from langgraph.types import Command
-                result = graph.invoke(Command(resume=False), config=config)
+                result = _resume_agent(graph, config, approved=False)
                 ai_msgs = [m for m in result["messages"]
                            if isinstance(m, AIMessage) and m.content and not getattr(m, 'tool_calls', None)]
                 if ai_msgs:

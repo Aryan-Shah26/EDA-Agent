@@ -21,6 +21,7 @@ from langgraph.types import interrupt, Command
 from langchain_core.messages import SystemMessage, ToolMessage
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.tools import StructuredTool
+from traccia import observe
 
 from ..ingestion.data_context import DataContextObject
 
@@ -63,6 +64,7 @@ def build_graph(
 
     llm_with_tools = llm.bind_tools(tools) if tools else llm
 
+    @observe(name="agent_node", skip_args=["state"])
     def agent_node(state: AgentState):
         """Builds the system prompt fresh from the current DataContextObject (captures any updates from prior tool calls), then invokes the LLM."""
         dco: DataContextObject = state["dco"]

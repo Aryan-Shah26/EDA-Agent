@@ -11,6 +11,9 @@ import streamlit as st
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from src.observability import init_tracing
+init_tracing()  # before bootstrap so tool spans export from the first run
+
 from src import bootstrap
 from ui.state import init_session_state
 from ui.dashboard import render_upload_section, render_target_tab, render_category_checklist, render_data_profile_tab, render_automl_tab

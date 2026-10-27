@@ -263,7 +263,7 @@ def context_aware_cleaning_plan(dco: DataContextObject, llm_fn=None, **_):
     - "Domain Reason": string (Your real-world, context-aware justification)
     """
 
-    # 3. Call the LLM (Using the fast Llama-3 8B model injected by the UI)
+    # 3. Call the LLM (Using the fast gpt-oss-20b model injected by the UI)
     try:
         raw_response = llm_fn(prompt).strip()
         
