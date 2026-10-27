@@ -5,12 +5,18 @@
  * every tracked request/stream so late responses from the old dataset can never
  * land in the new one; async actions here also compare the generation they started
  * under before writing.
+ *
+ * Chat turns stream through `sendMessage` / `answerApproval`: each event goes through
+ * the pure `chatReducer`, a dropped connection becomes `dropped` (never retried
+ * automatically, since tool calls are not idempotent) and a refused request (409)
+ * becomes the chat's error.
  */
 import { toast } from "sonner";
 import { create } from "zustand";
 import { ApiError, api } from "@/api/client";
-import type { ChatHistory, DatasetProfile, ProcessInfo, ProcessOutcome, Settings, TargetConfirmed } from "@/api/types";
-import { type ChatState, initialChatState } from "./chatReducer";
+import { StreamDroppedError, streamPost } from "@/api/sse";
+import type { ChatEvent, ChatHistory, DatasetProfile, ProcessInfo, ProcessOutcome, Settings, TargetConfirmed } from "@/api/types";
+import { type ChatAction, type ChatState, chatReducer, initialChatState } from "./chatReducer";
 
 export type Tab = "overview" | "target" | "analyses" | "automl" | "feed";
 
@@ -37,6 +43,8 @@ interface SessionState {
   settings: Settings;
   activeTab: Tab;
   chat: ChatState;
+  /** The Agent feed card picked from a chat tool chip. */
+  highlightedCall: string | null;
   controllers: Set<AbortController>;
 
   bootstrap: () => Promise<void>;
@@ -57,6 +65,13 @@ interface SessionState {
   /** Store a result (or error) last in `results` so key order is completion order. */
   recordResult: (name: string, outcome: ProcessOutcome, durationMs?: number) => void;
   resetForNewDataset: () => void;
+  dispatchChat: (action: ChatAction) => void;
+  /** Start a chat turn; ignored while a reply streams or an approval waits. */
+  sendMessage: (message: string) => Promise<void>;
+  /** Answer the pending approval card and stream the resumed turn. */
+  answerApproval: (approved: boolean) => Promise<void>;
+  /** Open the Agent feed with this call's card highlighted. */
+  showFeedCard: (callId: string) => void;
 }
 
 const isApiError = (e: unknown, message: string): boolean =>
@@ -123,6 +138,31 @@ export const useSession = create<SessionState>()((set, get) => {
     });
   }
 
+  /** Stream one chat request into the reducer, dropping everything once the dataset changes. */
+  async function streamChat(path: string, body: unknown): Promise<void> {
+    const { sid, generation, track, untrack, dispatchChat } = get();
+    if (!sid) return;
+    const controller = new AbortController();
+    track(controller);
+    const stale = () => get().generation !== generation;
+    try {
+      await streamPost<ChatEvent>(
+        `/api/sessions/${encodeURIComponent(sid)}/${path}`,
+        body,
+        (e) => {
+          if (!stale()) dispatchChat(e);
+        },
+        controller.signal,
+      );
+    } catch (e) {
+      if (stale()) return;
+      if (e instanceof StreamDroppedError) dispatchChat({ event: "dropped" });
+      else dispatchChat({ event: "error", message: e instanceof Error ? e.message : "The reply failed" });
+    } finally {
+      untrack(controller);
+    }
+  }
+
   async function run(): Promise<void> {
     set({ loading: true });
     try {
@@ -160,6 +200,7 @@ export const useSession = create<SessionState>()((set, get) => {
     settings: DEFAULT_SETTINGS,
     activeTab: "overview",
     chat: initialChatState,
+    highlightedCall: null,
     controllers: new Set(),
 
     // One in-flight bootstrap at a time: React StrictMode runs effects twice in dev,
@@ -294,8 +335,31 @@ export const useSession = create<SessionState>()((set, get) => {
         running: new Set(),
         targetInfo: null,
         chat: initialChatState,
+        highlightedCall: null,
         activeTab: "overview",
       }));
+    },
+
+    dispatchChat(action) {
+      set((s) => ({ chat: chatReducer(s.chat, action) }));
+    },
+
+    async sendMessage(message) {
+      const content = message.trim();
+      const { status } = get().chat;
+      if (!content || status === "streaming" || status === "awaiting_approval") return;
+      get().dispatchChat({ event: "user_message", content });
+      await streamChat("chat", { message: content });
+    },
+
+    async answerApproval(approved) {
+      if (get().chat.status !== "awaiting_approval") return;
+      get().dispatchChat({ event: "approval_sent" });
+      await streamChat("chat/approval", { approved });
+    },
+
+    showFeedCard(callId) {
+      set({ activeTab: "feed", highlightedCall: callId });
     },
   };
 });

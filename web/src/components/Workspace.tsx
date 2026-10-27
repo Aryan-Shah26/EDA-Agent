@@ -1,6 +1,8 @@
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
+import { AgentFeedTab } from "@/pages/AgentFeedTab"
 import { AnalysesTab } from "@/pages/AnalysesTab"
 import { AutomlTab } from "@/pages/AutomlTab"
+import { ChatPane } from "@/pages/ChatPane"
 import { OverviewTab } from "@/pages/OverviewTab"
 import { TargetTab } from "@/pages/TargetTab"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -14,14 +16,15 @@ const TABS: { value: Tab; label: string }[] = [
   { value: "feed", label: "Agent feed" },
 ]
 
-const PANELS: Partial<Record<Tab, React.ReactNode>> = {
+const PANELS: Record<Tab, React.ReactNode> = {
   overview: <OverviewTab />,
   target: <TargetTab />,
   analyses: <AnalysesTab />,
   automl: <AutomlTab />,
+  feed: <AgentFeedTab />,
 }
 
-/** Chat on the left, canvas tabs on the right. Remaining panel contents arrive in Task 18. */
+/** Chat on the left, canvas tabs on the right; the Agent feed tab shows its unread count. */
 export function Workspace() {
   const activeTab = useSession((s) => s.activeTab)
   const setTab = useSession((s) => s.setTab)
@@ -31,9 +34,7 @@ export function Workspace() {
     // react-resizable-panels v4 reads bare numbers as pixels, so sizes are percentage strings.
     <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
       <ResizablePanel defaultSize="38%" minSize="25%">
-        <section aria-label="Chat" className="h-full p-4 text-sm text-muted-foreground">
-          Chat
-        </section>
+        <ChatPane />
       </ResizablePanel>
       <ResizableHandle withHandle />
       <ResizablePanel defaultSize="62%" minSize="35%">
@@ -52,7 +53,7 @@ export function Workspace() {
           </TabsList>
           {TABS.map((t) => (
             <TabsContent key={t.value} value={t.value} className="overflow-auto p-4 text-sm text-muted-foreground">
-              {PANELS[t.value] ?? t.label}
+              {PANELS[t.value]}
             </TabsContent>
           ))}
         </Tabs>

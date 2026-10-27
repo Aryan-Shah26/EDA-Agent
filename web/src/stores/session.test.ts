@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DatasetProfile, TargetConfirmed } from "@/api/types";
+import type { ChatEvent, DatasetProfile, TargetConfirmed } from "@/api/types";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("@/api/sse", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/sse")>()),
+  streamPost: vi.fn(),
+}));
 vi.mock("@/api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/api/client")>();
   return {
@@ -22,9 +26,11 @@ vi.mock("@/api/client", async (importOriginal) => {
 
 import { toast } from "sonner";
 import { ApiError, api } from "@/api/client";
+import { StreamDroppedError, streamPost } from "@/api/sse";
 import { useSession } from "./session";
 
 const mocked = vi.mocked(api);
+const streamPostMock = vi.mocked(streamPost);
 
 const profile = { source_name: "churn.csv", n_rows: 5000, n_cols: 14, flags: [] } as unknown as DatasetProfile;
 
@@ -345,5 +351,117 @@ describe("setTarget", () => {
     useSession.getState().setTarget(confirmed);
 
     expect(useSession.getState().profile).toBeNull();
+  });
+});
+
+describe("chat actions", () => {
+  beforeEach(() => useSession.setState({ sid: "s1" }));
+
+  /** Make the next stream emit `events`, then settle with `end` (resolve, or reject with it). */
+  function streamWith(events: ChatEvent[], end?: Error) {
+    streamPostMock.mockImplementationOnce(async (_url, _body, onEvent, signal) => {
+      expect(useSession.getState().controllers.has(controllerOf(signal))).toBe(true);
+      for (const e of events) onEvent(e);
+      if (end) throw end;
+    });
+  }
+  const controllerOf = (signal: AbortSignal) => [...useSession.getState().controllers].find((c) => c.signal === signal)!;
+
+  it("sendMessage appends the user message and applies the streamed events", async () => {
+    streamWith([
+      { event: "token", text: "Hi" },
+      { event: "message_done", content: "Hi there" },
+      { event: "done" },
+    ]);
+
+    await useSession.getState().sendMessage("hello");
+
+    expect(streamPostMock).toHaveBeenCalledWith(
+      "/api/sessions/s1/chat",
+      { message: "hello" },
+      expect.any(Function),
+      expect.any(AbortSignal),
+    );
+    const { chat, controllers } = useSession.getState();
+    expect(chat.messages.map((m) => m.content)).toEqual(["hello", "Hi there"]);
+    expect(chat.status).toBe("idle");
+    expect(controllers.size).toBe(0);
+  });
+
+  it("dispatches dropped when the stream closes early", async () => {
+    streamWith([{ event: "token", text: "Hi" }], new StreamDroppedError());
+
+    await useSession.getState().sendMessage("hello");
+
+    expect(useSession.getState().chat.status).toBe("dropped");
+    expect(useSession.getState().chat.lastUserMessage).toBe("hello");
+  });
+
+  it("surfaces a refused request (409) as the chat error", async () => {
+    streamWith([], new ApiError(409, "A reply is already streaming"));
+
+    await useSession.getState().sendMessage("hello");
+
+    expect(useSession.getState().chat.status).toBe("error");
+    expect(useSession.getState().chat.error).toBe("A reply is already streaming");
+  });
+
+  it("does not send while a reply streams or an approval waits", async () => {
+    for (const status of ["streaming", "awaiting_approval"] as const) {
+      useSession.setState((s) => ({ chat: { ...s.chat, status } }));
+      await useSession.getState().sendMessage("hello");
+    }
+    await useSession.getState().sendMessage("   ");
+    expect(streamPostMock).not.toHaveBeenCalled();
+  });
+
+  it("ignores events and errors that arrive after the dataset changed", async () => {
+    streamPostMock.mockImplementationOnce(async (_url, _body, onEvent) => {
+      useSession.getState().resetForNewDataset();
+      const late: ChatEvent = { event: "token", text: "late" };
+      onEvent(late);
+      throw new StreamDroppedError();
+    });
+
+    await useSession.getState().sendMessage("hello");
+
+    expect(useSession.getState().chat).toEqual(useSession.getInitialState().chat);
+  });
+
+  it("answerApproval clears the pending calls and streams the resumed turn", async () => {
+    useSession.setState((s) => ({
+      chat: { ...s.chat, status: "awaiting_approval", pendingApproval: [{ call_id: "c1", name: "run_python", args: {} }] },
+    }));
+    streamWith([
+      { event: "tool_start", call_id: "c1", name: "run_python", args: {} },
+      { event: "tool_end", call_id: "c1", name: "run_python", status: "rejected", summary: "", artifact: null, duration_ms: 1 },
+      { event: "message_done", content: "Okay" },
+      { event: "done" },
+    ]);
+
+    await useSession.getState().answerApproval(false);
+
+    expect(streamPostMock).toHaveBeenCalledWith(
+      "/api/sessions/s1/chat/approval",
+      { approved: false },
+      expect.any(Function),
+      expect.any(AbortSignal),
+    );
+    const { chat } = useSession.getState();
+    expect(chat.pendingApproval).toBeNull();
+    expect(chat.feed[0].status).toBe("rejected");
+    expect(chat.status).toBe("idle");
+  });
+
+  it("showFeedCard opens the feed tab with the card highlighted", () => {
+    useSession.getState().showFeedCard("c7");
+    expect(useSession.getState().activeTab).toBe("feed");
+    expect(useSession.getState().highlightedCall).toBe("c7");
+  });
+
+  it("resetForNewDataset forgets the highlighted card", () => {
+    useSession.getState().showFeedCard("c7");
+    useSession.getState().resetForNewDataset();
+    expect(useSession.getState().highlightedCall).toBeNull();
   });
 });

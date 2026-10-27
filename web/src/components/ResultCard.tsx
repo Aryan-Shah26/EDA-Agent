@@ -6,7 +6,9 @@
  * caption above it. Actions: expand (dialog), copy JSON, and a download whose
  * format depends on the result (PNG for charts, CSV for tables). Charts register
  * their live Vega views with the card through `ChartViewsContext` so PNG export can
- * read them. A `{ error }` result (no `type`) renders the message instead.
+ * read them. A `{ error }` result (no `type`) renders the message instead, and a
+ * `null` result (a tool call still running, or rejected) renders the header alone.
+ * `children` go in a footer under the body (the Agent feed's arguments and summary).
  */
 import { createElement, useId, useMemo, useRef, useState } from "react"
 import type { View } from "vega"
@@ -23,12 +25,13 @@ import { cn } from "@/lib/utils"
 
 export interface ResultCardProps {
   title: string
-  result: ProcessResult | { error: string }
+  result: ProcessResult | { error: string } | null
   cost?: ProcessCost
   durationMs?: number
   badge?: string
   highlighted?: boolean
   id?: string
+  children?: React.ReactNode
 }
 
 export const COST_BADGE: Record<ProcessCost, { label: string; className: string }> = {
@@ -42,7 +45,7 @@ export function formatDuration(ms: number): string {
 }
 
 function isProcessResult(result: ResultCardProps["result"]): result is ProcessResult {
-  return typeof (result as ProcessResult).type === "string"
+  return typeof (result as ProcessResult | null)?.type === "string"
 }
 
 function Pill({ className, children }: { className?: string; children: React.ReactNode }) {
@@ -58,7 +61,7 @@ function Body({ result }: { result: ProcessResult }) {
   )
 }
 
-export function ResultCard({ title, result, cost, durationMs, badge, highlighted, id }: ResultCardProps) {
+export function ResultCard({ title, result, cost, durationMs, badge, highlighted, id, children }: ResultCardProps) {
   const [expanded, setExpanded] = useState(false)
   const views = useRef(new Map<string, View>())
   const registry = useMemo<ChartViews>(
@@ -124,15 +127,18 @@ export function ResultCard({ title, result, cost, durationMs, badge, highlighted
           </div>
         )}
       </header>
-      <div className="p-4">
-        {ok ? (
-          <ChartViewsContext.Provider value={registry}>
-            <Body result={result} />
-          </ChartViewsContext.Provider>
-        ) : (
-          <p className="text-sm text-destructive">{result.error}</p>
-        )}
-      </div>
+      {result && (
+        <div className="p-4">
+          {ok ? (
+            <ChartViewsContext.Provider value={registry}>
+              <Body result={result} />
+            </ChartViewsContext.Provider>
+          ) : (
+            <p className="text-sm text-destructive">{result.error}</p>
+          )}
+        </div>
+      )}
+      {children && <footer className={cn("px-4 py-2.5", result && "border-t")}>{children}</footer>}
       {ok && (
         <Dialog open={expanded} onOpenChange={setExpanded}>
           <DialogContent className="max-h-[90vh] w-[min(1200px,95vw)] max-w-none overflow-auto sm:max-w-none">
