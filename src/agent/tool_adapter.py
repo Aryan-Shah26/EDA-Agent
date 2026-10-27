@@ -5,14 +5,19 @@ injected llm_fn/search_fn). LLM-cost or network-cost processes are silently
 excluded from the tool list if their provider wasn't injected, so the agent
 never sees a tool that's guaranteed to raise on call - decoupling at the
 boundary, not a runtime error the LLM has to recover from.
+
+Every tool uses response_format="content_and_artifact": the function returns
+(summary, artifact), so the LLM sees only the short summary (ToolMessage.content)
+while the UI gets the full result dict (ToolMessage.artifact).
 """
-from typing import Optional, Callable
+from typing import Any, Optional, Callable
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 from traccia import observe
 
 from ..tools.registry import REGISTRY, ProcessSpec, ProcessCost
 from ..tools.sandbox import run_sandboxed, run_with_self_correction
+from ..tools.summaries import summarize
 from ..ingestion.data_context import DataContextObject
 
 _COST_NOTE = {
@@ -31,19 +36,21 @@ def _make_tool(spec: ProcessSpec, dco: DataContextObject, llm_fn, search_fn) -> 
     llm_fn/search_fn, if the process needs them) bound via closure rather
     than exposed as LLM-fillable parameters - the agent decides WHETHER to
     call the tool, never WHAT data it operates on."""
-    def _run() -> dict:
+    def _run() -> tuple[str, dict]:
         kwargs = {"dco": dco}
         if spec.cost == ProcessCost.LLM:
             kwargs["llm_fn"] = llm_fn
         if spec.cost == ProcessCost.NETWORK:
             kwargs["search_fn"] = search_fn
-        return spec.fn(**kwargs)
+        result = spec.fn(**kwargs)
+        return summarize(spec.name, result), result
 
     return StructuredTool.from_function(
         func=_run,
         name=spec.name,
         description=f"{spec.description} ({_COST_NOTE[spec.cost]})",
         args_schema=_NoArgs,
+        response_format="content_and_artifact",
     )
 
 
@@ -66,26 +73,38 @@ def build_sandbox_tool(dco: DataContextObject, fix_fn: Optional[Callable[[str, s
     rather than always offered.
     """
     @observe(name="run_python_code", as_type="tool")
-    def _run(code: str) -> str:
-        """Returns result as a formatted string so the agent can narrate it
-        directly rather than receiving an opaque dict blob."""
+    def _run(code: str) -> tuple[str, dict[str, Any]]:
+        """Returns (text, artifact): the text is a formatted string so the
+        agent can narrate it directly rather than receiving an opaque dict
+        blob; the artifact carries the full outcome for the UI."""
         import json as _json
         if fix_fn is not None:
             payload = run_with_self_correction(code, dco, fix_fn)
         else:
             payload = run_sandboxed(code, dco)
 
-        if not payload["success"]:
-            violations = payload.get("violations")
-            if violations:
-                return f"Code rejected (security): {'; '.join(violations)}"
-            return f"Execution failed: {payload.get('error', 'unknown error')}"
-
         result = payload.get("result")
+        violations = payload.get("violations") or []
+        artifact = {
+            "type": "sandbox_result",
+            "code": code,
+            "success": bool(payload["success"]),
+            "result": result,
+            "stdout": payload.get("stdout") or "",
+            "error": payload.get("error"),
+            "violations": list(violations),
+        }
+
+        if not payload["success"]:
+            if violations:
+                return f"Code rejected (security): {'; '.join(violations)}", artifact
+            return f"Execution failed: {payload.get('error', 'unknown error')}", artifact
+
         try:
-            return _json.dumps(result, indent=2, default=str)
+            text = _json.dumps(result, indent=2, default=str)
         except Exception:
-            return str(result)
+            text = str(result)
+        return text, artifact
 
     return StructuredTool.from_function(
         func=_run,
@@ -95,6 +114,7 @@ def build_sandbox_tool(dco: DataContextObject, fix_fn: Optional[Callable[[str, s
             "covers the request - prefer registered tools whenever one already does the job."
         ),
         args_schema=_CodeArgs,
+        response_format="content_and_artifact",
     )
 
 
