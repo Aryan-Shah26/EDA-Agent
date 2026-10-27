@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ProcessResult } from "@/api/types"
 import { vegaConfig } from "@/charts/theme"
 import { buildHeatmapSpec } from "@/charts/renderers/Heatmap"
-import { capColumns, safeField } from "@/charts/fields"
+import { capColumns, humanize, safeField } from "@/charts/fields"
 import { rendererFor } from "@/charts/registry"
+import { buildNullMatrixSpec } from "@/charts/renderers/NullMatrix"
 import { JsonResult } from "@/charts/renderers/JsonResult"
 import { ResultCard } from "@/components/ResultCard"
 import { DataTable } from "@/components/DataTable"
@@ -47,7 +48,17 @@ describe("fields", () => {
     expect(safeField("price.usd")).toBe("price\\.usd")
     expect(safeField("Survived [y/n]")).toBe("Survived \\[y/n\\]")
     expect(safeField("a\\b")).toBe("a\\\\b")
+    expect(safeField('a"b')).toBe('a\\"b')
+    expect(safeField("it's")).toBe("it\\'s")
     expect(safeField("plain")).toBe("plain")
+    expect(safeField("has space")).toBe("has space")
+  })
+
+  it("humanizes snake_case names in sentence case", () => {
+    expect(humanize("null_pct")).toBe("Null pct")
+    expect(humanize("support_tickets")).toBe("Support tickets")
+    expect(humanize("Statistical Reason")).toBe("Statistical reason")
+    expect(humanize("Model")).toBe("Model")
   })
 
   it("caps and reports the original count", () => {
@@ -116,18 +127,56 @@ describe("chart specs are valid Vega-Lite", () => {
     }
   })
 
-  it("keeps escaped column names addressable end to end", async () => {
-    const spec = buildHeatmapSpec(["price.usd", "Survived [y/n]"], [[1, 0.5], [0.5, 1]])
+  // Real (non-mocked) Vega: names with `.`, `[]`, a space, both quote kinds and a backslash must
+  // survive the fold, otherwise the whole card falls back to the error state.
+  const NASTY = ["price.usd", "Survived [y/n]", "has space", 'a"b', '"quoted', "'x", "it's", "c\\d"]
+
+  async function run(spec: unknown) {
     const view = new View(parse(compile(spec as never, { config: vegaConfig }).spec), { renderer: "none" })
     await view.runAsync()
+    return view
+  }
+
+  it("keeps escaped column names addressable end to end in a heatmap", async () => {
+    const matrix = NASTY.map((_, i) => NASTY.map((_, j) => (i === j ? 1 : (i + j) / 20)))
+    const view = await run(buildHeatmapSpec(NASTY, matrix))
     const cells = view.data("data_0") as { __col: string; __row: string; __value: number }[]
-    expect(cells.map((c) => [c.__row, c.__col, c.__value])).toEqual([
-      ["price.usd", "price.usd", 1],
-      ["price.usd", "Survived [y/n]", 0.5],
-      ["Survived [y/n]", "price.usd", 0.5],
-      ["Survived [y/n]", "Survived [y/n]", 1],
-    ])
+    expect(cells).toHaveLength(NASTY.length ** 2)
+    NASTY.forEach((row, i) =>
+      NASTY.forEach((col, j) => {
+        const cell = cells.find((c) => c.__row === row && c.__col === col)
+        expect(cell?.__value, `${row} x ${col}`).toBe(matrix[i][j])
+      }),
+    )
+    await view.toSVG()
     view.finalize()
+  })
+
+  it("keeps escaped column names addressable end to end in a null matrix", async () => {
+    const data = Object.fromEntries(NASTY.map((name, i) => [name, [0, i % 2]]))
+    const view = await run(buildNullMatrixSpec(data))
+    const cells = view.data("data_0") as { __col: string; __row: number; __state: string }[]
+    expect(cells).toHaveLength(NASTY.length * 2)
+    NASTY.forEach((name, i) => {
+      expect(cells.find((c) => c.__col === name && c.__row === 0)?.__state, name).toBe("present")
+      expect(cells.find((c) => c.__col === name && c.__row === 1)?.__state, name).toBe(i % 2 ? "missing" : "present")
+    })
+    await view.toSVG()
+    view.finalize()
+  })
+
+  it("emits literal escaped fold fields", () => {
+    const fold = (buildHeatmapSpec(NASTY, []) as unknown as Spec).transform?.[0].fold
+    expect(fold).toEqual([
+      "price\\.usd",
+      "Survived \\[y/n\\]",
+      "has space",
+      'a\\"b',
+      '\\"quoted',
+      "\\'x",
+      "it\\'s",
+      "c\\\\d",
+    ])
   })
 })
 
@@ -146,7 +195,6 @@ describe("heatmap", () => {
     await waitFor(() => expect(embed).toHaveBeenCalledTimes(1))
 
     const spec = specs()[0]
-    expect(spec.transform?.[0].fold).toEqual(columns.map(safeField))
     expect(spec.transform?.[0].fold).toEqual(["price\\.usd", "Survived \\[y/n\\]"])
     // The rows carry the raw names as flat keys, which is what the escaped fold addresses.
     expect(Object.keys(spec.data.values[0])).toEqual(expect.arrayContaining(columns))
@@ -211,6 +259,7 @@ describe("table", () => {
     const result = { type: "table", data: [{ column: "a", null_pct: 0.6914, null_count: 3457, mix_ratio: null }] }
     render(<ResultCard title="Missing" result={result} />)
     expect(screen.getByText("69.14%")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Null pct" })).toBeInTheDocument()
     expect(screen.getByText("3,457")).toBeInTheDocument()
   })
 

@@ -3,7 +3,7 @@
  * and the Overview tab (Tasks 15-18).
  *
  * Rows are plain objects. By default the columns are the union of the row keys with
- * Title Case headers; pass `columns` to choose, order, rename or custom-render them.
+ * sentence-case headers; pass `columns` to choose, order, rename or custom-render them.
  * Cells default to: numbers in tabular mono (right-aligned, up to 4 decimals),
  * null as a muted dash, nested objects as compact JSON. Click a header to sort
  * (asc -> desc -> off); missing values always sort last.

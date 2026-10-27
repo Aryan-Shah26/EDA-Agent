@@ -7,9 +7,13 @@
  * flat key.
  */
 
-/** Escape `.`, `[`, `]` and `\` with a backslash for use as a Vega-Lite field reference. */
+/**
+ * Escape `.`, `[`, `]`, `\`, `"` and `'` with a backslash for use as a Vega-Lite field reference.
+ * Quotes matter too: Vega parses field strings as access paths, and an unescaped quote
+ * starts a quoted segment ("Access path missing closing quote").
+ */
 export function safeField(name: string): string {
-  return name.replace(/[.[\]\\]/g, "\\$&")
+  return name.replace(/[.[\]\\"']/g, "\\$&")
 }
 
 /** First `max` items plus the original count, so renderers can say "Showing N of M". */
@@ -17,9 +21,10 @@ export function capColumns<T>(items: T[], max: number): { shown: T[]; total: num
   return { shown: items.slice(0, max), total: items.length }
 }
 
-/** `null_pct` -> `Null Pct`: the Title Case headers the Streamlit UI used. */
+/** `null_pct` -> `Null pct`: sentence-case header from a snake_case name. */
 export function humanize(name: string): string {
-  return name.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+  const spaced = name.replace(/_/g, " ").trim()
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase()
 }
 
 /** Caps from the review focus: wide matrices and chart grids stay readable and cheap. */
