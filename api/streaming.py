@@ -7,7 +7,9 @@ chunks from a streaming model, or one whole AIMessage from a non-streaming one)
 and also ToolMessages from the tools node, so only `agent` AI text becomes
 `token`. The `updates` channel carries each node's completed output: tool calls
 proposed by `agent` become `tool_start`, ToolMessages from `tools` become
-`tool_end`, and the last tool-call-free AIMessage is the turn's answer.
+`tool_end`, and the last tool-call-free AIMessage is the turn's answer. A tool
+that raises aborts the run before `tools` reports, so its still-running calls
+are closed as `tool_end` errors ahead of the `error` event.
 
 `ChatEventMapper` is pure bookkeeping (events plus the session's feed cards and
 transcript); `stream_chat` drives the graph, turns exceptions into `error`
@@ -99,21 +101,26 @@ class ChatEventMapper:
         for msg in messages:
             if isinstance(msg, ToolMessage):
                 status = "error" if msg.status == "error" else "done"
-                events.append(self._end_call(msg, status))
+                events.append(self._end_call(msg.tool_call_id, msg.name, status,
+                                             msg.content, msg.artifact))
         return events
 
-    def _end_call(self, msg: ToolMessage, status: str) -> Event:
-        call_id = msg.tool_call_id
+    def fail_pending(self, message: str) -> list[Event]:
+        """`tool_end` (error) for every call started but not finished, e.g. when a tool raised."""
+        return [self._end_call(call_id, self.session.feed[call_id]["name"], "error", message, None)
+                for call_id in list(self._started)]
+
+    def _end_call(self, call_id: str, name: str | None, status: str,
+                  summary: Any, artifact: Any) -> Event:
         started = self._started.pop(call_id, None)
         duration_ms = round((time.monotonic() - started) * 1000) if started is not None else None
         card = self.session.feed.setdefault(call_id, {
-            "call_id": call_id, "name": msg.name, "args": {}, "created_at": time.time(),
+            "call_id": call_id, "name": name, "args": {}, "created_at": time.time(),
         })
-        payload = {"call_id": call_id, "name": msg.name or card["name"], "status": status,
-                   "summary": msg.content, "artifact": msg.artifact, "duration_ms": duration_ms}
+        payload = {"call_id": call_id, "name": name or card["name"], "status": status,
+                   "summary": summary, "artifact": artifact, "duration_ms": duration_ms}
         card.update(payload)
         return ("tool_end", payload)
-
 
 def error_message(exc: Exception) -> str:
     """Human-readable message for an `error` event (never a traceback)."""
@@ -148,7 +155,12 @@ def stream_chat(
                 return
     except Exception as exc:
         logger.exception("Chat stream failed for session %s", session.id)
-        yield sse("error", {"message": error_message(exc)})
+        message = error_message(exc)
+        if session.generation == generation:
+            # A raising tool aborts the graph before `tools` reports: close its cards.
+            for event, payload in mapper.fail_pending(message):
+                yield sse(event, payload)
+        yield sse("error", {"message": message})
     finally:
         # Also runs on client disconnect (GeneratorExit), stopping the graph run.
         stream.close()

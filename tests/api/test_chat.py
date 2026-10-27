@@ -1,4 +1,6 @@
 """Chat streaming (normal turns): SSE event order, feed cards, transcript, guards."""
+import gc
+
 import pytest
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, ToolMessage
@@ -6,10 +8,12 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from api.llm import strip_code_fences
 from api.main import create_app
+from api.routes.chat import _start_turn
 from api.sessions import SessionStore
 from api.streaming import stream_chat
 from src.agent.fake_llm import ScriptedChatModel
 from tests.api.conftest import parse_sse
+from src.tools.registry import REGISTRY
 from tests.api.test_dataset import upload
 
 
@@ -151,3 +155,32 @@ def test_stream_stops_when_dataset_is_replaced(tmp_path):
     events = list(stream_chat(session, ReplacedMidStream(), {}, {}))
     assert [e["event"] for e in events] == ["tool_start", "done"]
     assert session.feed == {} and session.messages == []
+
+
+def test_raising_tool_closes_its_card_as_error(client, sid, sample_csv, monkeypatch):
+    upload(client, sid, sample_csv)
+
+    def boom(**_):
+        raise RuntimeError("kaboom")
+
+    monkeypatch.setattr(REGISTRY.get("missingness_report"), "fn", boom)
+    events = chat(client, sid)
+    assert [ev for ev, _ in events] == ["tool_start", "tool_end", "error", "done"]
+    end = events[1][1]
+    assert end["call_id"] == "call_1" and end["name"] == "missingness_report"
+    assert end["status"] == "error" and end["summary"] == "kaboom" and end["artifact"] is None
+    assert isinstance(end["duration_ms"], int)
+    assert events[2] == ("error", {"message": "kaboom"})
+    assert client.app.state.store.get(sid).feed["call_1"]["status"] == "error"
+
+
+def test_dropped_stream_releases_lock(client, sid, sample_csv):
+    """A stream discarded before its first event (client gone) must not keep the lock."""
+    upload(client, sid, sample_csv)
+    session = client.app.state.store.get(sid)
+    session.chat_lock.acquire()
+    events = _start_turn(session, "hi", factory=None, checkpointer=InMemorySaver())
+    assert session.chat_lock.locked()
+    del events
+    gc.collect()
+    assert not session.chat_lock.locked()
