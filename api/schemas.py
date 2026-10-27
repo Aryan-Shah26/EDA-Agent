@@ -58,3 +58,21 @@ class DatasetProfile(BaseModel):
     preview: list[dict[str, Any]]            # first 10 rows of the reservoir sample
     optimization_hints: dict[str, str]       # column -> hint ("-" when none applies)
     target: TargetStatusOut
+
+
+class CandidateOut(BaseModel):
+    """One scored target candidate from `detect_target_candidates`."""
+    column: str
+    score: float
+    reasons: list[str]
+
+
+class TargetIn(BaseModel):
+    column: str
+
+
+class TargetConfirmed(BaseModel):
+    column: str
+    problem_type: str
+    health: dict[str, Any]
+    class_counts: dict[str, int] | None      # classification only; keys stringified

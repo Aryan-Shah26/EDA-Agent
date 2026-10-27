@@ -20,6 +20,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from api.encoding import SafeJSONResponse
 from api.routes import dataset as dataset_routes
 from api.routes import sessions as sessions_routes
+from api.routes import target as target_routes
 from api.sessions import SessionNotFound, SessionStore
 from src.agent.checkpointer import get_checkpointer
 from src.config import CONFIG
@@ -61,6 +62,7 @@ def create_app(
 
     app.include_router(sessions_routes.router)
     app.include_router(dataset_routes.router)
+    app.include_router(target_routes.router)
 
     if (WEB_DIST / "index.html").is_file():
         app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")

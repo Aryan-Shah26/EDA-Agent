@@ -1,0 +1,55 @@
+"""
+Target routes: list scored candidates and confirm the user's choice.
+
+Confirming a target sets it on the DataContextObject, infers the problem type
+(so the UI and model suggestions agree) and runs the unconditional health
+audit. Classification targets get exact full-data class counts from DuckDB
+rather than the reservoir sample, since a rare class can be missing from the
+sample. DuckDB may return keys as bool/int/float (e.g. yes/no columns infer to
+BOOLEAN), so they are stringified for JSON; the audit only uses them as labels.
+"""
+from fastapi import APIRouter, Depends, HTTPException
+
+from api.routes.sessions import get_session
+from api.schemas import CandidateOut, TargetConfirmed, TargetIn
+from api.sessions import Session
+from src.feature_model.model_selection import infer_problem_type
+from src.ingestion.profiler import get_class_counts
+from src.target_analysis.health_audit import audit_target_health
+
+router = APIRouter(prefix="/api")
+
+CLASSIFICATION_TYPES = {"binary_classification", "multiclass_classification"}
+
+
+def _require_dataset(session: Session) -> None:
+    if session.dco is None:
+        raise HTTPException(404, "No dataset loaded")
+
+
+@router.get("/sessions/{sid}/target/candidates")
+def list_candidates(session: Session = Depends(get_session)) -> list[CandidateOut]:
+    _require_dataset(session)
+    return session.dco.target.candidates
+
+
+@router.put("/sessions/{sid}/target")
+def confirm_target(body: TargetIn, session: Session = Depends(get_session)) -> TargetConfirmed:
+    _require_dataset(session)
+    dco = session.dco
+    if body.column not in dco.columns:
+        raise HTTPException(422, f"Unknown column: {body.column}")
+
+    dco.target.column = body.column
+    dco.target.confirmed_by_user = True
+    problem_type = infer_problem_type(dco)
+
+    class_counts = None
+    if problem_type in CLASSIFICATION_TYPES:
+        raw = get_class_counts(session.dataset_path, body.column)
+        class_counts = {str(k): int(v) for k, v in raw.items()}
+    health = audit_target_health(dco, body.column, class_counts)
+    dco.target.health = health
+
+    return TargetConfirmed(column=body.column, problem_type=problem_type,
+                           health=health, class_counts=class_counts)
