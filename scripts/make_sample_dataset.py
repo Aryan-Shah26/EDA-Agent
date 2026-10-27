@@ -54,7 +54,7 @@ def make_sample(n: int = N_ROWS, seed: int = 42) -> pd.DataFrame:
         "discount_code": discount,
         "satisfaction_score": satisfaction,
         "referrals": rng.poisson(0.6, n),
-        "is_internal": 0,
+        "staff_account": 0,
         "country_code": rng.choice(countries, n),
         "churned": churned,
     })

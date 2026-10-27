@@ -83,8 +83,8 @@ def test_sample_dataset(client, sid):
     assert body["source_name"].endswith("churn.csv")
     assert body["n_rows"] == 5000
     assert len(body["preview"]) == 10
-    assert any(f["code"] == "constant_column" and f["column"] == "is_internal" for f in body["flags"])
-    assert "churned" in {c["column"] for c in body["target"]["candidates"]}
+    assert any(f["code"] == "constant_column" and f["column"] == "staff_account" for f in body["flags"])
+    assert body["target"]["candidates"][0]["column"] == "churned"
 
 
 def test_header_with_quote_is_422_not_500(client, sid, tmp_path):
@@ -93,6 +93,18 @@ def test_header_with_quote_is_422_not_500(client, sid, tmp_path):
     r = upload(client, sid, bad)
     assert r.status_code == 422
     assert r.json()["error"].startswith("Couldn't read this file")
+
+
+def test_filename_with_apostrophe_is_kept_as_source_name(client, sid, sample_csv):
+    r = upload(client, sid, sample_csv, "Bob's data.csv")
+    assert r.status_code == 200
+    assert r.json()["source_name"] == "Bob's data.csv"
+
+
+def test_filename_with_quote_is_not_a_server_error(client, sid, sample_csv):
+    r = upload(client, sid, sample_csv, 'a"b.csv')
+    assert r.status_code == 200
+    assert r.json()["source_name"].endswith(".csv")  # the test client percent-encodes the quote
 
 
 def test_unknown_route_uses_error_envelope(client):

@@ -1,4 +1,4 @@
-customer_id,signup_date,plan,region,monthly_spend,tenure_months,support_tickets,last_login_days,discount_code,satisfaction_score,referrals,is_internal,country_code,churned
+customer_id,signup_date,plan,region,monthly_spend,tenure_months,support_tickets,last_login_days,discount_code,satisfaction_score,referrals,staff_account,country_code,churned
 CUST-00001,2021-05-11,basic,LATAM,28.24,42,0,2,,5,0,0,C06,0
 CUST-00002,2024-02-04,enterprise,ANZ,39.46,9,0,33,PROMO00,5,0,0,C10,0
 CUST-00003,2023-08-14,pro,APAC,64.28,17,0,81,,1,0,0,C29,0
