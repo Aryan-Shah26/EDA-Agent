@@ -58,8 +58,7 @@ export const initialChatState: ChatState = {
 /**
  * Add a card at the front of the feed and to the current turn. A card already there
  * with the same `call_id` is replaced, as the server's call_id-keyed feed does, so a
- * reused id (the fake demo model restarts its ids when the graph is rebuilt) never
- * yields duplicate cards.
+ * reused id never yields duplicate cards.
  */
 function addCard(state: ChatState, card: FeedCard): ChatState {
   const others = (ids: string[]) => ids.filter((id) => id !== card.call_id);
