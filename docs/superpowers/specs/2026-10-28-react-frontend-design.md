@@ -268,18 +268,18 @@ A Zustand store per session holds dataset profile, processes, results, chat mess
 
 `ui/` is deleted, with the `streamlit` dependency, in one commit once every item below works in the new frontend:
 
-- [ ] Upload CSV / Parquet and profile
-- [ ] Dataset overview: row/column counts, flags, sample preview
-- [ ] Column dictionary with optimization hints
-- [ ] Data dictionary upload mapped to column descriptions
-- [ ] Image context upload with vision description
-- [ ] LLM context lookup
-- [ ] Target selection and confirmation
-- [ ] Target processes checklist and run
-- [ ] Statistics processes checklist and run
-- [ ] Visualization processes checklist and run
-- [ ] Cleaning and feature-engineering processes checklist and run
-- [ ] AutoML run with leaderboard and feature importance
-- [ ] Chat with the agent
-- [ ] Human-in-the-loop approve / reject
-- [ ] Sandbox toggle
+- [x] Upload CSV / Parquet and profile
+- [x] Dataset overview: row/column counts, flags, sample preview
+- [x] Column dictionary with optimization hints
+- [x] Data dictionary upload mapped to column descriptions
+- [x] Image context upload with vision description (verified in fake mode: the configured Groq vision model, `llama-4-scout-17b-16e-instruct`, is no longer served for our key)
+- [x] LLM context lookup
+- [x] Target selection and confirmation
+- [x] Target processes checklist and run
+- [x] Statistics processes checklist and run
+- [x] Visualization processes checklist and run
+- [x] Cleaning and feature-engineering processes checklist and run
+- [x] AutoML run with leaderboard and feature importance
+- [x] Chat with the agent
+- [x] Human-in-the-loop approve / reject
+- [x] Sandbox toggle (setting round-trips to the server; sandboxed code execution itself not exercised, see known `max_memory_mb` issue)

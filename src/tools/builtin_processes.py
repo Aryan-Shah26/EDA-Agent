@@ -2,7 +2,7 @@
 Built-in deterministic processes (free, sample-based, no LLM/network).
 Each returns structured data, never a rendered chart - chart rendering is
 a UI-layer concern, kept decoupled from computation so the same result can
-be rendered by Streamlit, fed to the chat agent as text, or unit-tested
+be rendered by the web UI, fed to the chat agent as text, or unit-tested
 without a UI at all.
 """
 import pandas as pd

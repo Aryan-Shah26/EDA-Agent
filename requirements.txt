@@ -8,7 +8,6 @@ langgraph-checkpoint-sqlite
 langchain-core
 langchain-groq
 groq
-streamlit
 pytest
 python-dotenv
 psutil

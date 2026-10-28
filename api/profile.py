@@ -2,9 +2,8 @@
 Dataset profile for the API: turns a session's DataContextObject into the
 `DatasetProfile` response and holds the per-column optimization hint.
 
-`optimization_hint` is the behaviour of the Streamlit dashboard's
-`_get_optimization_insight`, ported unchanged so both UIs agree during the
-migration (the `ui/` copy goes away at cut-over).
+`optimization_hint` is the per-column dtype-downcast / datetime-conversion advice
+shown in the Overview tab's column dictionary.
 """
 import os
 import warnings

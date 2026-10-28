@@ -108,12 +108,6 @@ EDA Agent/
 │   ├── src/                      # React + TypeScript UI (pages, components, charts, stores)
 │   ├── e2e/smoke.spec.ts         # Playwright end-to-end smoke test
 │   └── playwright.config.ts      # Starts the API (fake LLM) and Vite for e2e
-├── ui/
-│   ├── app.py                    # Streamlit entry point + sidebar settings
-│   ├── state.py                  # Centralized session state defaults
-│   ├── dashboard.py              # Upload, profile, target, category checklists, AutoML
-│   ├── chat.py                   # AI Co-Pilot tab (LangGraph + HITL UI)
-│   └── render.py                 # Result renderers (tables, charts, heatmaps, boxplots)
 ├── tests/
 │   ├── conftest.py               # Shared fixtures (sample CSV, DCO, mocks)
 │   ├── test_all.py               # Core test suite
@@ -193,19 +187,21 @@ Then open <http://localhost:8000>.
 
 ### Workflow
 
-1. **Upload** a CSV or Parquet file via the sidebar
-2. **Data Profile** tab shows schema, statistics, flags, and optimization hints
-3. **Target Analysis** tab — select and confirm a target variable; run health audit
-4. **EDA / Visualizations / Cleaning** tabs — check processes from the registry, run in parallel
-5. **AutoML** tab — train baseline models and compare on a leaderboard
-6. **AI Co-Pilot** tab — ask analytical questions in natural language
+1. **Load a dataset** — drop a CSV, TSV, Parquet or JSON file on the start screen, or click *Try a sample dataset*. *Replace dataset* swaps it later; *New session* starts over.
+2. **Overview** tab — row/column counts, data-quality flags, a 10-row preview, and the column dictionary (types, null counts, summary statistics, optimization hints). Add domain context here: upload a data dictionary (`.txt`/`.md`), upload a chart or diagram image, or run the context-lookup processes.
+3. **Target** tab — pick from the ranked candidates (or any column), confirm it, review the class balance and target health audit, and run the target analyses.
+4. **Analyses** tab — tick processes under *Statistics*, *Visuals* and *Cleaning and features*, then *Run selected*; they run in parallel and each result card appears as it finishes.
+5. **AutoML** tab — train baseline models; shows the leaderboard and feature importance.
+6. **Chat pane** (always visible on the left) — ask analytical questions in natural language. Tool calls the agent makes appear as chips under its answer and as cards in the **Agent feed** tab.
 
-### Sidebar Settings
+### Settings
+
+The gear icon in the top bar opens a popover with two per-session switches:
 
 | Setting | Description |
 |---------|-------------|
-| **Sandbox** | Allow the agent to write and execute Python code in a subprocess-isolated sandbox |
-| **HITL** | Require user approval before each tool call (approve/reject with full visibility) |
+| **Run generated code (sandboxed)** | Allow the agent to write and execute Python code in a subprocess-isolated sandbox |
+| **Approve each tool call** | Human-in-the-loop: the chat pauses before each tool call and shows Approve / Reject buttons with the pending call visible |
 
 ## Running Tests
 
