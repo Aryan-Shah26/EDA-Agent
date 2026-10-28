@@ -21,10 +21,13 @@ export function capColumns<T>(items: T[], max: number): { shown: T[]; total: num
   return { shown: items.slice(0, max), total: items.length }
 }
 
-/** `null_pct` -> `Null pct`: sentence-case header from a snake_case name. */
+/**
+ * `null_pct` -> `Null pct`: header from a snake_case name. Only underscores and the
+ * first letter change, so acronyms and existing capitals survive (`MAE`, `F1-Score`).
+ */
 export function humanize(name: string): string {
   const spaced = name.replace(/_/g, " ").trim()
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase()
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 
 /** Caps from the review focus: wide matrices and chart grids stay readable and cheap. */

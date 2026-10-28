@@ -2,7 +2,8 @@
  * Overview tab (spec §5.2): what the dataset looks like at a glance.
  *
  * Top to bottom: stat tiles, data-quality flags (most severe first, coloured by
- * severity), the 10-row preview, the column dictionary (type, nulls, summary
+ * severity, prefixed with their column since messages don't always name it), the
+ * 10-row preview (headers are the raw column names, in dataset order), the column dictionary (type, nulls, summary
  * statistics, optimization hint, description) and the domain-context section. A
  * dictionary upload changes column descriptions server-side, so the profile is
  * re-read afterwards and the dictionary table picks the new text up. Image upload
@@ -91,7 +92,10 @@ function Flags({ flags }: { flags: Flag[] }) {
         return (
           <li key={`${f.code}-${f.column ?? ""}-${i}`} className={cn("flex items-start gap-2 text-sm", className)}>
             <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>{f.message}</span>
+            <span>
+              {f.column && <span className="num">{f.column} — </span>}
+              {f.message}
+            </span>
           </li>
         )
       })}
@@ -191,6 +195,7 @@ export function OverviewTab() {
   if (!profile) return null
 
   const dictionary = profile.columns.map((c) => dictionaryRow(c, profile.optimization_hints))
+  const previewColumns: DataTableColumn[] = profile.columns.map((c) => ({ key: c.name, header: c.name }))
   return (
     <div className="flex flex-col gap-8 text-foreground">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -203,7 +208,7 @@ export function OverviewTab() {
         <Flags flags={profile.flags} />
       </Section>
       <Section title="Preview">
-        <DataTable rows={profile.preview} />
+        <DataTable rows={profile.preview} columns={previewColumns} />
       </Section>
       <Section title="Column dictionary">
         <DataTable rows={dictionary} columns={DICTIONARY_COLUMNS} className="max-h-[32rem]" />

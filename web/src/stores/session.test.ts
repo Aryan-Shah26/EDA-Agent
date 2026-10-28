@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatEvent, DatasetProfile, TargetConfirmed } from "@/api/types";
+import type { ChatEvent, DatasetProfile, ProcessInfo, TargetConfirmed } from "@/api/types";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 vi.mock("@/api/sse", async (importOriginal) => ({
@@ -273,11 +273,11 @@ describe("updateSettings", () => {
 
   it("toasts and keeps the old settings on failure", async () => {
     useSession.setState({ sid: "s1" });
-    mocked.updateSettings.mockRejectedValue(new ApiError(404, "Session not found"));
+    mocked.updateSettings.mockRejectedValue(new ApiError(409, "A reply is already streaming"));
 
     await useSession.getState().updateSettings({ enable_hitl: true });
 
-    expect(toast.error).toHaveBeenCalledWith("Session not found");
+    expect(toast.error).toHaveBeenCalledWith("A reply is already streaming");
     expect(useSession.getState().settings.enable_hitl).toBe(false);
   });
 });
@@ -318,6 +318,39 @@ describe("refreshProfile", () => {
   });
 });
 
+describe("handleSessionGone", () => {
+  it("ignores other errors", () => {
+    expect(useSession.getState().handleSessionGone(new ApiError(404, "No dataset loaded"))).toBe(false);
+    expect(useSession.getState().handleSessionGone(new Error("boom"))).toBe(false);
+    expect(mocked.createSession).not.toHaveBeenCalled();
+  });
+
+  it("starts one new session when several requests notice at once", async () => {
+    useSession.setState({ sid: "s-old", profile });
+    mocked.createSession.mockResolvedValue({ session_id: "s-new" });
+    const gone = new ApiError(404, "Session not found");
+
+    expect(useSession.getState().handleSessionGone(gone)).toBe(true);
+    expect(useSession.getState().handleSessionGone(gone)).toBe(true);
+
+    await vi.waitFor(() => expect(useSession.getState().sid).toBe("s-new"));
+    expect(mocked.createSession).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("is used by other requests' error reports (refreshProfile)", async () => {
+    useSession.setState({ sid: "s-old", profile });
+    mocked.getDataset.mockRejectedValue(new ApiError(404, "Session not found"));
+    mocked.createSession.mockResolvedValue({ session_id: "s-new" });
+
+    await useSession.getState().refreshProfile();
+
+    await vi.waitFor(() => expect(useSession.getState().sid).toBe("s-new"));
+    expect(useSession.getState().profile).toBeNull();
+    expect(toast.error).toHaveBeenCalledWith("The server restarted. Load a dataset to continue.");
+  });
+});
+
 describe("setTab", () => {
   it("switches the active tab", () => {
     useSession.getState().setTab("feed");
@@ -345,6 +378,36 @@ describe("setTarget", () => {
     const s = useSession.getState();
     expect(s.targetInfo).toBe(confirmed);
     expect(s.profile?.target).toMatchObject({ column: "churned", confirmed_by_user: true, health: confirmed.health });
+  });
+
+  it("drops target-dependent results when the column changes", () => {
+    useSession.setState({
+      profile: { ...withTarget, target: { ...withTarget.target, column: "plan", confirmed_by_user: true } },
+      processes: [
+        { name: "missingness_report", requires_target: false },
+        { name: "target_correlation_rank", requires_target: true },
+      ] as ProcessInfo[],
+      results: { missingness_report: { type: "table" }, target_correlation_rank: { type: "table" }, run_automl_suite: { type: "automl" } },
+      durations: { missingness_report: 5, target_correlation_rank: 7, run_automl_suite: 9 },
+    });
+
+    useSession.getState().setTarget(confirmed);
+
+    expect(Object.keys(useSession.getState().results)).toEqual(["missingness_report"]);
+    expect(useSession.getState().durations).toEqual({ missingness_report: 5 });
+  });
+
+  it("keeps every result on a same-column re-confirm", () => {
+    const results = { target_correlation_rank: { type: "table" }, run_automl_suite: { type: "automl" } };
+    useSession.setState({
+      profile: { ...withTarget, target: { ...withTarget.target, column: "churned", confirmed_by_user: true } },
+      processes: [{ name: "target_correlation_rank", requires_target: true }] as ProcessInfo[],
+      results,
+    });
+
+    useSession.getState().setTarget(confirmed);
+
+    expect(useSession.getState().results).toEqual(results);
   });
 
   it("is a no-op for the profile when none is loaded", () => {
@@ -451,6 +514,63 @@ describe("chat actions", () => {
     expect(chat.pendingApproval).toBeNull();
     expect(chat.feed[0].status).toBe("rejected");
     expect(chat.status).toBe("idle");
+  });
+
+  it("answerApproval restores the approval card when the request fails", async () => {
+    const calls = [{ call_id: "c1", name: "run_python", args: {} }];
+    useSession.setState((s) => ({ chat: { ...s.chat, status: "awaiting_approval", pendingApproval: calls } }));
+    streamWith([], new ApiError(500, "Something went wrong on the server"));
+    mocked.getChat.mockResolvedValue({ messages: [], feed: [], pending_approval: calls });
+
+    await useSession.getState().answerApproval(true);
+
+    expect(mocked.getChat).toHaveBeenCalledWith("s1");
+    const { chat } = useSession.getState();
+    expect(chat.status).toBe("awaiting_approval");
+    expect(chat.pendingApproval).toEqual(calls);
+    expect(toast.error).toHaveBeenCalledWith("Something went wrong on the server");
+  });
+
+  it("answerApproval keeps the error when nothing is pending on the server", async () => {
+    useSession.setState((s) => ({
+      chat: { ...s.chat, status: "awaiting_approval", pendingApproval: [{ call_id: "c1", name: "run_python", args: {} }] },
+    }));
+    streamWith([], new ApiError(409, "No tool call is waiting for approval"));
+    mocked.getChat.mockResolvedValue({ messages: [], feed: [], pending_approval: null });
+
+    await useSession.getState().answerApproval(true);
+
+    expect(useSession.getState().chat.status).toBe("error");
+    expect(useSession.getState().chat.error).toBe("No tool call is waiting for approval");
+  });
+
+  it("a dropped approval stream does not re-read the chat", async () => {
+    useSession.setState((s) => ({
+      chat: { ...s.chat, status: "awaiting_approval", pendingApproval: [{ call_id: "c1", name: "run_python", args: {} }] },
+    }));
+    streamWith([], new StreamDroppedError());
+
+    await useSession.getState().answerApproval(true);
+
+    expect(mocked.getChat).not.toHaveBeenCalled();
+    expect(useSession.getState().chat.status).toBe("dropped");
+  });
+
+  it("a chat that gets 404 Session not found starts a new session", async () => {
+    sessionStorage.setItem("eda.sid", "s1");
+    useSession.setState({ profile });
+    streamWith([], new ApiError(404, "Session not found"));
+    mocked.createSession.mockResolvedValue({ session_id: "s-new" });
+
+    await useSession.getState().sendMessage("hello");
+
+    await vi.waitFor(() => expect(useSession.getState().sid).toBe("s-new"));
+    expect(mocked.createSession).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem("eda.sid")).toBe("s-new");
+    const s = useSession.getState();
+    expect(s.profile).toBeNull();
+    expect(s.chat).toEqual(useSession.getInitialState().chat);
+    expect(toast.error).toHaveBeenCalledWith("The server restarted. Load a dataset to continue.");
   });
 
   it("showFeedCard opens the feed tab with the card highlighted", () => {

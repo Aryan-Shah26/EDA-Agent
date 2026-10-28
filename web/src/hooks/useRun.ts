@@ -20,7 +20,8 @@ export function useRun(): { run: (names: string[]) => Promise<void>; running: Se
   const running = useSession((s) => s.running)
 
   const run = useCallback(async (requested: string[]) => {
-    const { sid, generation, track, untrack, markRunning, markDone, recordResult } = useSession.getState()
+    const { sid, generation, track, untrack, markRunning, markDone, recordResult, handleSessionGone } =
+      useSession.getState()
     const names = requested.filter((n) => !useSession.getState().running.has(n))
     if (!sid || names.length === 0) return
 
@@ -49,7 +50,8 @@ export function useRun(): { run: (names: string[]) => Promise<void>; running: Se
         controller.signal,
       )
     } catch (e) {
-      if (!stale()) toast.error(e instanceof Error ? e.message : "The run failed")
+      // A vanished session (server restart) starts a new one instead of a plain error.
+      if (!stale() && !handleSessionGone(e)) toast.error(e instanceof Error ? e.message : "The run failed")
     } finally {
       untrack(controller)
       // After a dataset change the store already cleared `running`; touching it would

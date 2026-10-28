@@ -4,8 +4,10 @@
  * Two web servers: the FastAPI app (factory mode, scripted fake LLM so no API key is
  * needed) and the Vite dev server, which proxies `/api` to it. The API server uses the
  * repo venv's Python when one exists so the run works without an activated venv, and
- * falls back to `python` on PATH (CI). `reuseExistingServer` lets a dev server that is
- * already running be reused locally; CI always starts fresh ones.
+ * falls back to `python` on PATH (CI). The API is always started fresh: a server already
+ * on port 8000 may not be in fake-LLM mode (Playwright then fails fast on the busy port
+ * instead of testing against a real model). A running Vite dev server is reused
+ * locally; CI always starts a fresh one.
  */
 import { existsSync } from "node:fs"
 import path from "node:path"
@@ -27,8 +29,9 @@ export default defineConfig({
       command: `${python} -m uvicorn --factory api.main:create_app --port 8000`,
       cwd: "..",
       url: "http://localhost:8000/api/processes",
-      env: { ...(process.env as Record<string, string>), EDA_FAKE_LLM: "1" },
-      reuseExistingServer: !process.env.CI,
+      // An empty TRACCIA_API_KEY keeps tracing off (load_dotenv never overrides a set variable).
+      env: { ...(process.env as Record<string, string>), EDA_FAKE_LLM: "1", TRACCIA_API_KEY: "" },
+      reuseExistingServer: false,
       timeout: 120_000,
     },
     {

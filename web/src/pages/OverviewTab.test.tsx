@@ -72,6 +72,15 @@ describe("OverviewTab", () => {
     expect(preview.getAllByRole("row")).toHaveLength(1 + 10)
   })
 
+  it("heads the preview with the raw column names in dataset order", () => {
+    render(<OverviewTab />)
+
+    const preview = within(screen.getByRole("region", { name: "Preview" }))
+    const headers = preview.getAllByRole("columnheader").map((h) => h.textContent)
+    expect(headers).toEqual(profile.columns.map((c) => c.name))
+    expect(headers).toContain("customer_id")
+  })
+
   it("styles flags by severity, most severe first", () => {
     useSession.setState({
       profile: withFlags([
@@ -91,6 +100,22 @@ describe("OverviewTab", () => {
     expect(items[0]).toHaveClass("text-destructive")
     expect(items[1]).toHaveClass("text-warning")
     expect(items[2]).toHaveClass("text-muted-foreground")
+  })
+
+  it("names the flagged column before the message", () => {
+    useSession.setState({
+      profile: withFlags([
+        { code: "constant_column", severity: "info", message: "Only one distinct value", column: "staff_account" },
+        { code: "duplicate_rows", severity: "warning", message: "12 duplicate rows", column: null },
+      ]),
+    })
+    render(<OverviewTab />)
+
+    const items = within(screen.getByRole("list", { name: "Flags" })).getAllByRole("listitem")
+    expect(items.map((li) => li.textContent)).toEqual([
+      "12 duplicate rows",
+      "staff_account — Only one distinct value",
+    ])
   })
 
   it("says so when there are no flags", () => {

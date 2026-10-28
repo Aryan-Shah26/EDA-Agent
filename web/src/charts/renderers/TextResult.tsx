@@ -1,8 +1,12 @@
 /**
  * `text` results: `data` is Markdown (GitHub flavour). Styled with arbitrary-variant
  * utilities rather than a typography plugin, since only a handful of elements occur.
+ *
+ * The text is model output (chat answers, LLM processes), so it is treated as
+ * untrusted: images are dropped (a remote image URL would fire a request on render)
+ * and links open in a new tab without access to this page (`noopener noreferrer`).
  */
-import ReactMarkdown from "react-markdown"
+import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import type { ProcessResult } from "@/api/types"
 
@@ -18,11 +22,19 @@ const STYLES = [
   "[&_table]:my-2 [&_table]:border-collapse [&_th]:border [&_th]:px-2 [&_th]:py-1 [&_td]:border [&_td]:px-2 [&_td]:py-1",
 ].join(" ")
 
+const DISALLOWED = ["img"]
+
+const COMPONENTS: Components = {
+  a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
+}
+
 export function TextResult({ result }: { result: ProcessResult }) {
   const text = typeof result.data === "string" ? result.data : JSON.stringify(result.data ?? "", null, 2)
   return (
     <div className={STYLES}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} disallowedElements={DISALLOWED} components={COMPONENTS}>
+        {text}
+      </ReactMarkdown>
     </div>
   )
 }

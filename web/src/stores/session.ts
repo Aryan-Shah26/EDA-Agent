@@ -9,7 +9,12 @@
  * Chat turns stream through `sendMessage` / `answerApproval`: each event goes through
  * the pure `chatReducer`, a dropped connection becomes `dropped` (never retried
  * automatically, since tool calls are not idempotent) and a refused request (409)
- * becomes the chat's error.
+ * becomes the chat's error. A failed approval request re-reads `GET /chat` so a call
+ * the server still holds keeps its approval card.
+ *
+ * A 404 "Session not found" after bootstrap means the server restarted (sessions live
+ * in memory): `handleSessionGone` clears the old state, starts a new session and tells
+ * the user, for every request that reports errors (spec §3.6).
  */
 import { toast } from "sonner";
 import { create } from "zustand";
@@ -23,7 +28,9 @@ export type Tab = "overview" | "target" | "analyses" | "automl" | "feed";
 const SID_KEY = "eda.sid";
 const SESSION_GONE = "Session not found";
 const NO_DATASET = "No dataset loaded";
+const SERVER_RESTARTED = "The server restarted. Load a dataset to continue.";
 const DEFAULT_SETTINGS: Settings = { enable_sandbox: false, enable_hitl: false };
+const AUTOML_PROCESS = "run_automl_suite";
 
 interface SessionState {
   sid: string | null;
@@ -52,7 +59,10 @@ interface SessionState {
   newSession: () => Promise<void>;
   /** Re-read the profile from the server (e.g. after a dictionary changed column descriptions). */
   refreshProfile: () => Promise<void>;
-  /** Record a confirmed target and mirror it into `profile.target` so every tab sees it. */
+  /**
+   * Record a confirmed target and mirror it into `profile.target` so every tab sees it.
+   * A different column drops the results that depend on the target (as the server does).
+   */
   setTarget: (confirmed: TargetConfirmed) => void;
   setTab: (tab: Tab) => void;
   updateSettings: (partial: Partial<Settings>) => Promise<void>;
@@ -72,12 +82,18 @@ interface SessionState {
   answerApproval: (approved: boolean) => Promise<void>;
   /** Open the Agent feed with this call's card highlighted. */
   showFeedCard: (callId: string) => void;
+  /**
+   * If `e` is a 404 "Session not found", reset, start a new session and tell the user;
+   * returns whether it did, so the caller skips its own error handling.
+   */
+  handleSessionGone: (e: unknown) => boolean;
 }
 
 const isApiError = (e: unknown, message: string): boolean =>
   e instanceof ApiError && e.status === 404 && e.message === message;
 
 function report(e: unknown): void {
+  if (useSession.getState().handleSessionGone(e)) return;
   toast.error(e instanceof Error ? e.message : "Something went wrong");
 }
 
@@ -103,6 +119,8 @@ async function orNoDataset<T>(p: Promise<T>): Promise<T | null> {
 }
 
 let bootstrapping: Promise<void> | null = null;
+/** The new session being started after the old one vanished; several requests may notice at once. */
+let restarting: Promise<void> | null = null;
 
 export const useSession = create<SessionState>()((set, get) => {
   /** Create a fresh server session and make it current (dataset state already cleared). */
@@ -138,10 +156,13 @@ export const useSession = create<SessionState>()((set, get) => {
     });
   }
 
-  /** Stream one chat request into the reducer, dropping everything once the dataset changes. */
-  async function streamChat(path: string, body: unknown): Promise<void> {
+  /**
+   * Stream one chat request into the reducer, dropping everything once the dataset changes.
+   * Resolves to the error when the request itself failed (not a drop), else null.
+   */
+  async function streamChat(path: string, body: unknown): Promise<unknown> {
     const { sid, generation, track, untrack, dispatchChat } = get();
-    if (!sid) return;
+    if (!sid) return null;
     const controller = new AbortController();
     track(controller);
     const stale = () => get().generation !== generation;
@@ -155,11 +176,31 @@ export const useSession = create<SessionState>()((set, get) => {
         controller.signal,
       );
     } catch (e) {
-      if (stale()) return;
-      if (e instanceof StreamDroppedError) dispatchChat({ event: "dropped" });
-      else dispatchChat({ event: "error", message: e instanceof Error ? e.message : "The reply failed" });
+      if (stale() || get().handleSessionGone(e)) return null;
+      if (e instanceof StreamDroppedError) {
+        dispatchChat({ event: "dropped" });
+        return null;
+      }
+      dispatchChat({ event: "error", message: e instanceof Error ? e.message : "The reply failed" });
+      return e;
     } finally {
       untrack(controller);
+    }
+    return null;
+  }
+
+  /** After a failed approval request: bring back the approval card if the call is still pending. */
+  async function restorePendingApproval(failure: unknown): Promise<void> {
+    const { sid, generation } = get();
+    if (!sid) return;
+    try {
+      const restored = chatFromHistory(await api.getChat(sid));
+      if (get().generation !== generation || !restored.pendingApproval) return;
+      set((s) => ({ chat: { ...s.chat, pendingApproval: restored.pendingApproval, status: restored.status } }));
+      // The approval card replaces the inline error, so say what went wrong here.
+      toast.error(failure instanceof Error ? failure.message : "The approval failed");
+    } catch {
+      // Keep the chat error already shown.
     }
   }
 
@@ -267,13 +308,26 @@ export const useSession = create<SessionState>()((set, get) => {
     },
 
     setTarget(confirmed) {
-      set((s) => ({
-        targetInfo: confirmed,
-        profile: s.profile && {
-          ...s.profile,
-          target: { ...s.profile.target, column: confirmed.column, confirmed_by_user: true, health: confirmed.health },
-        },
-      }));
+      set((s) => {
+        const previous = s.profile?.target.confirmed_by_user ? s.profile.target.column : null;
+        // A same-column re-confirm (e.g. the quiet one after a reload) keeps every result.
+        const stale = new Set(
+          previous === confirmed.column
+            ? []
+            : [AUTOML_PROCESS, ...s.processes.filter((p) => p.requires_target).map((p) => p.name)],
+        );
+        const keep = <T,>(record: Record<string, T>) =>
+          Object.fromEntries(Object.entries(record).filter(([name]) => !stale.has(name)));
+        return {
+          targetInfo: confirmed,
+          results: keep(s.results),
+          durations: keep(s.durations),
+          profile: s.profile && {
+            ...s.profile,
+            target: { ...s.profile.target, column: confirmed.column, confirmed_by_user: true, health: confirmed.health },
+          },
+        };
+      });
     },
 
     setTab: (activeTab) => set({ activeTab }),
@@ -355,11 +409,28 @@ export const useSession = create<SessionState>()((set, get) => {
     async answerApproval(approved) {
       if (get().chat.status !== "awaiting_approval") return;
       get().dispatchChat({ event: "approval_sent" });
-      await streamChat("chat/approval", { approved });
+      const failure = await streamChat("chat/approval", { approved });
+      if (failure) await restorePendingApproval(failure);
     },
 
     showFeedCard(callId) {
       set({ activeTab: "feed", highlightedCall: callId });
+    },
+
+    handleSessionGone(e) {
+      if (!isApiError(e, SESSION_GONE)) return false;
+      if (!restarting) {
+        get().resetForNewDataset();
+        set({ sid: null });
+        sessionStorage.removeItem(SID_KEY);
+        toast.error(SERVER_RESTARTED);
+        restarting = startSession()
+          .catch((err: unknown) => {
+            toast.error(err instanceof Error ? err.message : "Something went wrong");
+          })
+          .finally(() => (restarting = null));
+      }
+      return true;
     },
   };
 });

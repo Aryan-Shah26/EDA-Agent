@@ -92,3 +92,20 @@ def test_reconfirming_replaces_column_and_health(client, sid, sample_csv):
     target = client.get(f"/api/sessions/{sid}/dataset").json()["target"]
     assert target["column"] == "salary"
     assert target["health"] == second["health"]
+
+
+def _cached(client, sid) -> set[str]:
+    return set(client.get(f"/api/sessions/{sid}/results").json())
+
+
+def test_changing_target_drops_target_dependent_results(client, sid, sample_csv):
+    upload(client, sid, sample_csv)
+    put_target(client, sid, "is_fraud")
+    session = client.app.state.store.get(sid)
+    session.results.update({"missingness_report": {"type": "table"},
+                            "target_correlation_rank": {"type": "table"},
+                            "run_automl_suite": {"type": "automl"}})
+    put_target(client, sid, "is_fraud")  # same column (e.g. a quiet re-confirm): nothing dropped
+    assert _cached(client, sid) == {"missingness_report", "target_correlation_rank", "run_automl_suite"}
+    put_target(client, sid, "salary")
+    assert _cached(client, sid) == {"missingness_report"}

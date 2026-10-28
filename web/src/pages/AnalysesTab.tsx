@@ -1,6 +1,6 @@
 /**
- * Analyses tab (spec §5.2): one checklist for what Streamlit split across its EDA,
- * Visualizations and Cleaning tabs, narrowed by a segmented control over the process
+ * Analyses tab (spec §5.2): one checklist covering statistics, visualizations and
+ * cleaning/feature suggestions, narrowed by a segmented control over the process
  * `category`. Target-dependent processes belong to the Target tab and are excluded.
  */
 import { useState } from "react"
@@ -34,7 +34,7 @@ export function AnalysesTab() {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      {/* Keyed so each segment keeps its own checkbox choices. */}
+      {/* Keyed by segment: switching remounts the checklist, which resets its checkbox choices. */}
       <ProcessChecklist
         key={category}
         filter={(p) => p.category === category && !p.requires_target}

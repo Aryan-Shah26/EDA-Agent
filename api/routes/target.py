@@ -7,6 +7,9 @@ audit. Classification targets get exact full-data class counts from DuckDB
 rather than the reservoir sample, since a rare class can be missing from the
 sample. DuckDB may return keys as bool/int/float (e.g. yes/no columns infer to
 BOOLEAN), so they are stringified for JSON; the audit only uses them as labels.
+Changing the confirmed column drops cached results that depend on the target
+(`requires_target` processes and the AutoML suite); re-confirming the same
+column keeps them.
 """
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -16,10 +19,17 @@ from api.sessions import Session
 from src.feature_model.model_selection import infer_problem_type
 from src.ingestion.profiler import get_class_counts
 from src.target_analysis.health_audit import audit_target_health
+from src.tools.registry import REGISTRY
 
 router = APIRouter(prefix="/api")
 
 CLASSIFICATION_TYPES = {"binary_classification", "multiclass_classification"}
+AUTOML_PROCESS = "run_automl_suite"
+
+
+def _target_dependent() -> set[str]:
+    """Processes whose cached results are only valid for the target they ran with."""
+    return {s.name for s in REGISTRY.list() if s.requires_target} | {AUTOML_PROCESS}
 
 
 def _require_dataset(session: Session) -> None:
@@ -56,6 +66,11 @@ def confirm_target(body: TargetIn, session: Session = Depends(get_session)) -> T
     except Exception:
         target.column, target.confirmed_by_user, target.health = previous
         raise
+    previous_column = previous[0] if previous[1] else None
+    if body.column != previous_column:
+        stale = _target_dependent()
+        session.results = {name: result for name, result in session.results.items()
+                           if name not in stale}
     target.confirmed_by_user = True
     target.health = health
 

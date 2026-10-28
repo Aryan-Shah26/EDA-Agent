@@ -9,6 +9,7 @@ import { capColumns, humanize, safeField } from "@/charts/fields"
 import { rendererFor } from "@/charts/registry"
 import { buildNullMatrixSpec } from "@/charts/renderers/NullMatrix"
 import { JsonResult } from "@/charts/renderers/JsonResult"
+import { TextResult } from "@/charts/renderers/TextResult"
 import { ResultCard } from "@/components/ResultCard"
 import { DataTable } from "@/components/DataTable"
 import { downloadKind, toCsv } from "@/lib/download"
@@ -54,11 +55,13 @@ describe("fields", () => {
     expect(safeField("has space")).toBe("has space")
   })
 
-  it("humanizes snake_case names in sentence case", () => {
+  it("humanizes snake_case names, keeping existing capitals", () => {
     expect(humanize("null_pct")).toBe("Null pct")
     expect(humanize("support_tickets")).toBe("Support tickets")
-    expect(humanize("Statistical Reason")).toBe("Statistical reason")
+    expect(humanize("Statistical Reason")).toBe("Statistical Reason")
     expect(humanize("Model")).toBe("Model")
+    expect(humanize("MAE")).toBe("MAE")
+    expect(humanize("F1-Score")).toBe("F1-Score")
   })
 
   it("caps and reports the original count", () => {
@@ -266,6 +269,20 @@ describe("table", () => {
   it("renders nested objects as compact JSON instead of throwing", () => {
     render(<ResultCard title="Models" result={{ type: "table", data: [{ model: "X", space: { C: { low: 1 } } }] }} />)
     expect(screen.getByText('{"C":{"low":1}}')).toBeInTheDocument()
+  })
+})
+
+describe("text", () => {
+  it("drops images and opens links in a new tab without opener access", () => {
+    const { container } = render(
+      <TextResult result={{ type: "text", data: "See ![x](https://evil.example/pixel.png) and [docs](https://example.com)." }} />,
+    )
+
+    expect(container.querySelector("img")).toBeNull()
+    const link = screen.getByRole("link", { name: "docs" })
+    expect(link).toHaveAttribute("href", "https://example.com")
+    expect(link).toHaveAttribute("target", "_blank")
+    expect(link).toHaveAttribute("rel", "noopener noreferrer")
   })
 })
 
