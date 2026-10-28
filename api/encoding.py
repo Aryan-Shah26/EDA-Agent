@@ -2,10 +2,11 @@
 JSON-safe encoding for every API response and SSE event.
 
 Tool artifacts and dataframe summaries carry numpy scalars/arrays, pandas
-timestamps and NaN/inf floats, none of which are valid strict JSON (browsers'
+timestamps, bytes and NaN/inf floats, none of which are valid strict JSON (browsers'
 JSON.parse rejects bare NaN/Infinity). `to_jsonable` normalizes them once, so
 routes can return raw artifacts: non-finite floats and pandas missing markers
-become null, numpy/datetime values become plain Python/ISO strings, and unknown
+become null, numpy/datetime values become plain Python/ISO strings, bytes are
+decoded leniently (invalid UTF-8 replaced), and unknown
 objects fall back to `str()` rather than failing the whole response.
 """
 import datetime
@@ -22,6 +23,9 @@ def to_jsonable(obj: Any) -> Any:
     """Recursively convert `obj` into values `json.dumps(allow_nan=False)` accepts."""
     if obj is None or isinstance(obj, (bool, str)):
         return obj
+    if isinstance(obj, (bytes, bytearray)):
+        # Binary columns hold arbitrary bytes; never fail on non-UTF-8 content.
+        return bytes(obj).decode("utf-8", "replace")
     # pd.NA / pd.NaT first: NaT is not a float and pd.isna() raises on non-scalars,
     # so identity checks are the safe test.
     if obj is pd.NA or obj is pd.NaT:

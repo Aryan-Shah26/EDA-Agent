@@ -136,3 +136,22 @@ def test_optimization_hint_datetime_strings():
     assert optimization_hint(_prof("VARCHAR"), pd.Series(["alpha", "beta"])) == "-"
     assert optimization_hint(_prof("VARCHAR"), pd.Series(["12", "34"])) == "-"
     assert optimization_hint(_prof("VARCHAR"), None) == "-"
+
+
+def test_json_with_list_field_profiles_and_refetches(client, sid, tmp_path):
+    """Array columns reach the preview as numpy arrays; the response must still encode."""
+    path = tmp_path / "rows.json"
+    path.write_text('[{"id": 1, "tags": ["a", "b"]}, {"id": 2, "tags": ["c"]}]', encoding="utf-8")
+    r = upload(client, sid, str(path), "rows.json")
+    assert r.status_code == 200
+    assert sorted(map(tuple, (row["tags"] for row in r.json()["preview"]))) == [("a", "b"), ("c",)]
+    assert client.get(f"/api/sessions/{sid}/dataset").status_code == 200
+
+
+def test_parquet_with_binary_column_profiles(client, sid, tmp_path):
+    path = tmp_path / "blobs.parquet"
+    pd.DataFrame({"id": [1, 2], "blob": [b"\xff\xfe\x00", b"ok"]}).to_parquet(path)
+    r = upload(client, sid, str(path), "blobs.parquet")
+    assert r.status_code == 200
+    assert isinstance(r.json()["preview"][0]["blob"], str)
+    assert client.get(f"/api/sessions/{sid}/dataset").status_code == 200

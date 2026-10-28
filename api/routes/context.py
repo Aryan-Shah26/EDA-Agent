@@ -5,10 +5,12 @@ Both feed the DataContextObject and both need an LLM, so a missing key is
 rejected up front (422) rather than failing inside the model call. A dictionary
 is mapped onto the dataset's real columns by one fast-model pass; names the
 model invents are dropped. An image is described once by the vision model and
-only that text is kept. Images are saved under a fixed safe name (`image<ext>`)
+only that text is kept; a failing vision call is a 502 with a short reason
+(traceback logged), not a generic 500. Images are saved under a fixed safe name (`image<ext>`)
 inside the session dir, never the client's filename; the original basename is
 only the display `label`.
 """
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
@@ -18,9 +20,12 @@ from api.routes.dataset import _save_upload
 from api.routes.processes import NO_KEY, _require_dataset
 from api.routes.sessions import get_session
 from api.sessions import Session
+from api.streaming import error_message
 from src.config import CONFIG
 from src.multimodal.vision import attach_image_context, build_groq_vision_fn, describe_image
 from src.tools.rag_tools import parse_domain_dictionary
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api")
 
@@ -76,7 +81,11 @@ def upload_image(request: Request, file: UploadFile, session: Session = Depends(
 
     dest = session.dir / f"image{ext}"
     _save_upload(file, dest)
-    description = describe_image(
-        str(dest), build_groq_vision_fn(factory("vision")), mime_type=IMAGE_MIME_TYPES[ext])
+    try:
+        description = describe_image(
+            str(dest), build_groq_vision_fn(factory("vision")), mime_type=IMAGE_MIME_TYPES[ext])
+    except Exception as exc:
+        logger.exception("Image description failed for %s", label)
+        raise HTTPException(502, f"Image description failed: {error_message(exc)[:200]}") from exc
     attach_image_context(session.dco, description, label)
     return {"label": label, "description": description}

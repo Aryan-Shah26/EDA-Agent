@@ -72,6 +72,21 @@ def test_image_description_is_returned_and_attached(client, sid, sample_csv, tmp
     assert session.dco.external_context["images"] == [{"label": "chart.png", "description": "A bar chart"}]
 
 
+def test_image_vision_failure_is_502(sid, tmp_path, sample_csv):
+    def failing():
+        raise RuntimeError("vision model unavailable")
+        yield  # a generator: the error surfaces when the model is called
+
+    llm = lambda task: ScriptedChatModel(messages=failing())
+    app = create_app(SessionStore(str(tmp_path)), llm_factory=llm, checkpointer=InMemorySaver())
+    with TestClient(app) as c:
+        new_sid = c.post("/api/sessions").json()["session_id"]
+        upload(c, new_sid, sample_csv)
+        r = post_image(c, new_sid)
+    assert r.status_code == 502
+    assert r.json() == {"error": "Image description failed: vision model unavailable"}
+
+
 def test_image_is_stored_under_a_safe_fixed_name(client, sid, sample_csv):
     upload(client, sid, sample_csv)
     r = post_image(client, sid, name="we'ird ../na me.PNG")

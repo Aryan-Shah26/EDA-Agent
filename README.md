@@ -102,8 +102,13 @@ EDA Agent/
 │   ├── main.py                   # FastAPI app factory (create_app); serves web/dist when built
 │   ├── routes/                   # Sessions, dataset, target, processes/runs (SSE), context, chat (SSE)
 │   ├── sessions.py               # Per-session store and on-disk state
-│   ├── streaming.py              # SSE event helpers
+│   ├── llm.py                    # LLM factory injection and per-session agent graph cache
+│   ├── encoding.py               # Strict-JSON encoding for responses and SSE events
+│   ├── profile.py                # Dataset profile response and optimization hints
+│   ├── schemas.py                # Pydantic request/response models
+│   ├── streaming.py              # Maps LangGraph chat runs onto chat SSE events
 │   └── sample_data/              # Bundled sample dataset ("Try a sample dataset")
+├── scripts/                      # Dev helpers (sample dataset generator, web test fixtures)
 ├── web/
 │   ├── src/                      # React + TypeScript UI (pages, components, charts, stores)
 │   ├── e2e/smoke.spec.ts         # Playwright end-to-end smoke test
@@ -155,6 +160,8 @@ cp .env.example .env
 ```
 
 **Demo without an API key:** set `EDA_FAKE_LLM=1` (in `.env` or the shell) to replace the Groq models with a scripted offline model. Chat answers are canned, but the full flow works: tool calls, the Agent feed, and approvals.
+
+**Tracing (optional):** set `TRACCIA_API_KEY` (and `TRACCIA_ENDPOINT` if not the default `http://localhost:4318/v2/traces`). The trace service must not use port 8000, which the API uses.
 
 All tunable parameters (sample size, token budget, model IDs, sandbox limits, etc.) live in [`src/config.py`](src/config.py) — a single-file edit instead of grepping the codebase.
 
@@ -228,7 +235,7 @@ npm run e2e
 | API | FastAPI + SSE (uvicorn) |
 | ML | scikit-learn |
 | Data | pandas, pyarrow, numpy |
-| Charts | Altair, Matplotlib |
+| Charts | Vega-Lite (web) |
 | State Persistence | SQLite (via langgraph-checkpoint-sqlite) |
 
 ## Design Principles

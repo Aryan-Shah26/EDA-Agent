@@ -1,8 +1,9 @@
 """
-Traccia tracing setup. init_tracing() is called once from the entry point;
-every @observe span and the LangChain callback below export to TRACCIA_ENDPOINT (the local trace-injection service by default). Tracing is
-skipped entirely when TRACCIA_API_KEY is unset, so the app runs the same
-with or without a Traccia server.
+Traccia tracing setup. init_tracing() is called from `api.main.create_app`;
+every @observe span and the LangChain callback below export to
+TRACCIA_ENDPOINT (a local trace service on port 4318 by default; port 8000 is
+the API's). Tracing is skipped entirely when TRACCIA_API_KEY is unset, so the
+app runs the same with or without a Traccia server.
 
 auto_start_trace is off: each chat turn / dashboard run opens its own root
 span instead of everything in a long-lived server process nesting under
@@ -13,7 +14,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DEFAULT_ENDPOINT = "http://localhost:8000/v2/traces"
+DEFAULT_ENDPOINT = "http://localhost:4318/v2/traces"
 
 _enabled = False
 

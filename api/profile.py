@@ -12,6 +12,7 @@ from dataclasses import asdict
 import numpy as np
 import pandas as pd
 
+from api.encoding import to_jsonable
 from api.schemas import DatasetProfile
 from api.sessions import Session
 from src.ingestion.data_context import ColumnProfile
@@ -88,9 +89,11 @@ def build_profile(session: Session) -> DatasetProfile:
         source_name=os.path.basename(dco.source_name),
         n_rows=dco.n_rows,
         n_cols=dco.n_cols,
-        columns=[asdict(p) for p in dco.columns.values()],
+        # Through `to_jsonable`: Pydantic cannot serialize array (numpy) or binary
+        # values, which JSON/Parquet columns can hold.
+        columns=[to_jsonable(asdict(p)) for p in dco.columns.values()],
         flags=[asdict(f) for f in dco.flags],
-        preview=preview,
+        preview=to_jsonable(preview),
         optimization_hints=hints,
         target=asdict(dco.target),
     )

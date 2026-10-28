@@ -21,11 +21,17 @@ NUMERIC_TYPES = {
 MAX_COLUMNS_PER_QUERY = 500
 
 
-def _read_expr(path: str) -> str:
+def _sql_path(path: str) -> str:
+    """`path` as the body of a single-quoted DuckDB string literal."""
     # Normalize backslashes to forward slashes — DuckDB's SQL parser treats
     # backslashes as escape characters, which breaks Windows paths like
     # 'C:\Users\...\data.csv' (interprets \U, \d, etc. as escape sequences).
-    safe_path = path.replace("\\", "/")
+    # A quote in the path (e.g. a "Bob's data" folder) is doubled, as SQL escapes it.
+    return path.replace("\\", "/").replace("'", "''")
+
+
+def _read_expr(path: str) -> str:
+    safe_path = _sql_path(path)
     ext = os.path.splitext(path)[1].lower()
     if ext in (".csv", ".tsv", ".txt"):
         return f"read_csv_auto('{safe_path}')"
@@ -119,7 +125,7 @@ def profile_dataset(
         effective_sample = min(sample_size, n_rows) if n_rows else sample_size
         
         if effective_sample > 0:
-            safe_sample_path = sample_path.replace("\\", "/")
+            safe_sample_path = _sql_path(sample_path)
             con.sql(
                 f"COPY (SELECT * FROM {rel} USING SAMPLE {effective_sample} ROWS (reservoir)) "
                 f"TO '{safe_sample_path}' (FORMAT PARQUET)"

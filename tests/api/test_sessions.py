@@ -130,3 +130,17 @@ def test_reset_dataset_tolerates_open_file(tmp_path):
         assert held.readable()
     assert s.generation == 1
     assert s.dir.is_dir()
+
+
+def test_create_app_initializes_tracing_first(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr("api.main.init_tracing", lambda: calls.append("init"))
+    create_app(SessionStore(str(tmp_path)), checkpointer=InMemorySaver())
+    assert calls == ["init"]
+
+
+def test_tracing_stays_disabled_under_pytest(client):
+    """The autouse `_no_tracing` fixture removes the key, so `create_app` never enables it."""
+    import src.observability as observability
+    assert observability._enabled is False
+    assert observability.tracing_callbacks() == []

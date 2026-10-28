@@ -5,12 +5,13 @@ Process catalogue, streaming runs and cached results.
 is a blocking generator, so the stream body is a sync generator that
 `EventSourceResponse` iterates in a worker thread. Validation (unknown names,
 missing dataset) happens before the response starts so it can still be a plain
-4xx. Per-process problems (no confirmed target, no LLM) become `process_error`
-events so the rest of the batch still runs. `duration_ms` is measured from the
+4xx. Per-process problems (no confirmed target, no LLM, a model that fails to
+build) become `process_error` events so the rest of the batch still runs. `duration_ms` is measured from the
 start of the run to each completion (the scheduler runs processes concurrently
 and does not report per-process timings). A run that outlives a dataset replace
 (`generation` changed) stops emitting and stores nothing.
 """
+import logging
 import time
 from collections.abc import Iterator
 
@@ -26,11 +27,18 @@ from api.sessions import Session
 from src.tools.registry import REGISTRY, ProcessCost
 from src.tools.scheduler import run_selected
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api")
 
 NO_SEARCH = "No search provider is configured"
 NO_KEY = "Needs a GROQ_API_KEY in your .env file"
 NO_TARGET = "Confirm a target first"
+
+
+def _message(exc: Exception) -> str:
+    """A `process_error` message that is never blank (e.g. a bare `AssertionError()`)."""
+    return str(exc) or type(exc).__name__
 
 
 def _require_dataset(session: Session) -> None:
@@ -83,14 +91,22 @@ def _run_events(session: Session, names: list[str], factory: LLMFactory | None) 
             runnable.append(name)
 
     kwargs: dict = {"dco": dco}
-    if any(specs[n].cost == ProcessCost.LLM for n in runnable):
-        kwargs["llm_fn"] = make_llm_fn(factory)
+    llm_names = [n for n in runnable if specs[n].cost == ProcessCost.LLM]
+    if llm_names:
+        try:
+            kwargs["llm_fn"] = make_llm_fn(factory)
+        except Exception as exc:
+            # The model could not be built: fail only the LLM processes, run the rest.
+            logger.exception("Building the LLM for a run failed")
+            for name in llm_names:
+                yield sse("process_error", {"name": name, "message": _message(exc)})
+            runnable = [n for n in runnable if n not in llm_names]
 
     for name, outcome in run_selected(runnable, **kwargs):
         if session.generation != generation:
             break
         if isinstance(outcome, Exception):
-            yield sse("process_error", {"name": name, "message": str(outcome)})
+            yield sse("process_error", {"name": name, "message": _message(outcome)})
             continue
         session.results[name] = outcome
         duration_ms = round((time.perf_counter() - started) * 1000)

@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from ..config import CONFIG
 from ..observability import tracing_callbacks
-from .fake_llm import ScriptedChatModel, endless_default_script
+from .fake_llm import ScriptedChatModel, endless_default_script, endless_text_script
 
 load_dotenv()  # no-op if already loaded; safe to call multiple times
 
@@ -30,9 +30,12 @@ def get_llm(task: str = "reasoning", **kwargs) -> ChatGroq | ScriptedChatModel:
     """Returns a ChatGroq instance for the given task ('fast' | 'reasoning' | 'vision').
     API key is read from the environment, never passed in by callers.
 
-    EDA_FAKE_LLM=1 short-circuits to a scripted offline model for any task
-    (demo mode / UI tests), before the API key is looked up."""
+    EDA_FAKE_LLM=1 short-circuits to a scripted offline model (demo mode / UI
+    tests), before the API key is looked up: the chat script for 'reasoning',
+    a canned text reply for 'fast' and 'vision' (they only ever read text)."""
     if os.getenv("EDA_FAKE_LLM") == "1":
+        if task in ("fast", "vision"):
+            return ScriptedChatModel(messages=endless_text_script())
         return ScriptedChatModel(messages=endless_default_script())
     models = CONFIG.llm.models
     if task not in models:

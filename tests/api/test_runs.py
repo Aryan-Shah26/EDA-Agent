@@ -42,6 +42,32 @@ def test_failing_process_is_isolated(client, sid, sample_csv, monkeypatch):
     assert set(client.get(f"/api/sessions/{sid}/results").json()) == {"missingness_report"}
 
 
+def test_blank_process_error_falls_back_to_exception_name(client, sid, sample_csv, monkeypatch):
+    upload(client, sid, sample_csv)
+
+    def bare(**_):
+        raise AssertionError()
+
+    monkeypatch.setattr(REGISTRY.get("correlation_matrix"), "fn", bare)
+    events = run(client, sid, ["correlation_matrix"])
+    assert ("process_error", {"name": "correlation_matrix", "message": "AssertionError"}) in events
+
+
+def test_llm_build_failure_fails_only_llm_processes(sid, tmp_path, sample_csv):
+    def broken(task):
+        raise RuntimeError("model config invalid")
+
+    app = create_app(SessionStore(str(tmp_path)), llm_factory=broken, checkpointer=InMemorySaver())
+    with TestClient(app) as c:
+        new_sid = c.post("/api/sessions").json()["session_id"]
+        upload(c, new_sid, sample_csv)
+        events = run(c, new_sid, ["context_aware_cleaning_plan", "missingness_report"])
+    assert ("process_error", {"name": "context_aware_cleaning_plan",
+                              "message": "model config invalid"}) in events
+    assert any(ev == "process_result" and d["name"] == "missingness_report" for ev, d in events)
+    assert events[-1] == ("done", {})
+
+
 def test_unknown_process_is_422_before_streaming(client, sid, sample_csv):
     upload(client, sid, sample_csv)
     r = client.post(f"/api/sessions/{sid}/runs", json={"processes": ["nope"]})

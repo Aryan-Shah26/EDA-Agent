@@ -51,6 +51,11 @@ def test_containers_and_scalars():
     assert to_jsonable("s") == "s"
 
 
+def test_bytes_decode_without_failing_on_invalid_utf8():
+    assert to_jsonable(b"ok") == "ok"
+    assert to_jsonable(b"\xff\x00") == "\ufffd\x00"
+
+
 def test_unknown_objects_fall_back_to_str():
     class Thing:
         def __str__(self):

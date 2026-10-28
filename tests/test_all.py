@@ -211,6 +211,15 @@ class TestProfiler:
         flag_codes = [f.code for f in dco.flags]
         assert "near_empty_column" in flag_codes
 
+    def test_path_with_apostrophe(self, tmp_path):
+        folder = tmp_path / "Bob's data"
+        folder.mkdir()
+        csv = folder / "a.csv"
+        pd.DataFrame({"x": range(10)}).to_csv(csv, index=False)
+        dco = profile_dataset(str(csv), sample_dir=str(folder / "samples"))
+        assert dco.n_rows == 10
+        assert os.path.isfile(dco.reservoir_sample_path)
+
     def test_get_class_counts(self, sample_csv):
         counts = get_class_counts(sample_csv, "target")
         # DuckDB infers yes/no as BOOLEAN, so the keys are True/False.

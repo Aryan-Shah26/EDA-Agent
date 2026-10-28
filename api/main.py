@@ -1,8 +1,11 @@
 """
 FastAPI app factory.
 
-`create_app` wires the session store, LLM factory and checkpointer onto
-`app.state` (tests inject fakes; production defaults apply when omitted),
+`create_app` first turns on Traccia tracing (a no-op without TRACCIA_API_KEY;
+`@observe` resolves its tracer per call and graphs read `tracing_callbacks()`
+when built, so later setup still covers them), then wires the session store,
+LLM factory and checkpointer onto `app.state` (tests inject fakes; production
+defaults apply when omitted),
 registers uniform `{"error": ...}` handlers, and, when a built frontend exists,
 serves `web/dist` at `/` after the API routers so `/api/*` always wins.
 """
@@ -26,6 +29,7 @@ from api.routes import target as target_routes
 from api.sessions import SessionNotFound, SessionStore
 from src.agent.checkpointer import get_checkpointer
 from src.config import CONFIG
+from src.observability import init_tracing
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +41,7 @@ def create_app(
     llm_factory: LLMFactory | None = None,
     checkpointer: BaseCheckpointSaver | None = None,
 ) -> FastAPI:
+    init_tracing()
     app = FastAPI(title="EDA Agent API", default_response_class=SafeJSONResponse)
     app.state.store = store or SessionStore(CONFIG.api.session_root)
     app.state.llm_factory = llm_factory
