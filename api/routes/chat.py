@@ -16,7 +16,10 @@ An approval resumes the paused turn with `Command(resume=approved)`. Whether
 calls are pending is read from the live graph state (`pending_approval`) under
 the lock. While they are, a new message is refused (409): new input on a thread
 paused at `human_approval` makes LangGraph drop the pending task and leaves a
-tool call with no answer in the history. `GET /chat` serves the transcript,
+tool call with no answer in the history. Calls left unanswered by an interrupted
+turn (the stream dropped while tools ran) are closed with an error ToolMessage
+before the next message runs, since providers reject a history with dangling
+tool calls (`_close_dangling_calls`). `GET /chat` serves the transcript,
 feed and pending calls so a reload can restore the chat. It snapshots that
 state (a stream thread may be mutating it) and returns `SafeJSONResponse` directly: artifacts hold numpy values that
 FastAPI's own encoding rejects.
@@ -24,7 +27,7 @@ FastAPI's own encoding rejects.
 from collections.abc import Iterator
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.types import Command
 from sse_starlette.sse import EventSourceResponse
@@ -34,13 +37,13 @@ from api.llm import LLMFactory, get_session_graph, request_llm_factory
 from api.routes.sessions import get_session
 from api.schemas import ApprovalIn, ChatHistory, ChatIn
 from api.sessions import Session
-from api.streaming import APPROVAL_PENDING, error_message, pending_approval, stream_chat
+from api.streaming import APPROVAL_PENDING, BUSY, error_message, pending_approval, stream_chat
 
 router = APIRouter(prefix="/api")
 
 NO_KEY = "Chat needs a GROQ_API_KEY in your .env file."
-BUSY = "A reply is already streaming"
 NOTHING_PENDING = "No tool call is waiting for approval"
+CANCELLED = "Cancelled: the previous turn was interrupted"
 
 
 @router.post("/sessions/{sid}/chat")
@@ -126,6 +129,8 @@ def _chat_events(
             return
         try:
             graph = get_session_graph(session, factory, checkpointer)
+            if not isinstance(graph_input, Command):
+                _close_dangling_calls(session, graph, config)
         except Exception as exc:
             yield sse("error", {"message": error_message(exc)})
             yield sse("done", {})
@@ -133,3 +138,29 @@ def _chat_events(
         yield from stream_chat(session, graph, graph_input, config, generation, resumed_calls)
     finally:
         session.chat_lock.release()
+
+
+def _close_dangling_calls(session: Session, graph, config: dict) -> None:
+    """Answer the tool calls of a turn interrupted before `tools` finished.
+
+    Such a thread is checkpointed with `tools` still next; each call without a
+    ToolMessage gets an error one (written as the tools node) and its feed card is
+    closed, so the next turn sends a history the provider accepts.
+    """
+    state = graph.get_state(config)
+    if "tools" not in state.next:
+        return
+    messages = state.values.get("messages", [])
+    answered = {m.tool_call_id for m in messages if isinstance(m, ToolMessage)}
+    last_ai = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
+    pending = [tc for tc in (last_ai.tool_calls if last_ai else []) if tc["id"] not in answered]
+    if not pending:
+        return
+    graph.update_state(config, {"messages": [
+        ToolMessage(CANCELLED, tool_call_id=tc["id"], name=tc["name"], status="error")
+        for tc in pending
+    ]}, as_node="tools")
+    for tc in pending:
+        card = session.feed.get(tc["id"])
+        if card is not None and card.get("status") == "running":
+            card.update(status="error", summary=CANCELLED)

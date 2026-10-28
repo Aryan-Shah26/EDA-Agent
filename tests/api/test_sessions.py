@@ -1,13 +1,14 @@
 """Tests for the session store, settings endpoint and app-level error handling."""
 import uuid
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
 
+from api.llm import get_session_graph
 from api.main import create_app
 from api.sessions import SessionNotFound, SessionStore
+from tests.api.test_dataset import upload
 
 
 def test_create_session_returns_uuid(client):
@@ -37,12 +38,29 @@ def test_get_settings_unknown_session_is_404(client):
     assert r.json() == {"error": "Session not found"}
 
 
-def test_settings_change_invalidates_graph(client, sid):
+def test_settings_change_invalidates_graph(client, sid, sample_csv):
+    """The next chat builds a graph with the new settings (the cache key covers them)."""
+    upload(client, sid, sample_csv)
     session = client.app.state.store.get(sid)
-    # A compiled-graph stand-in on an idle thread (nothing awaiting approval).
-    session.graph = SimpleNamespace(get_state=lambda config: SimpleNamespace(next=()))
-    client.patch(f"/api/sessions/{sid}/settings", json={"enable_sandbox": True})
-    assert session.graph is None
+    app = client.app
+    first = get_session_graph(session, app.state.llm_factory, app.state.checkpointer)
+    r = client.patch(f"/api/sessions/{sid}/settings", json={"enable_hitl": True})
+    assert r.status_code == 200
+    rebuilt = get_session_graph(session, app.state.llm_factory, app.state.checkpointer)
+    assert rebuilt is not first and "human_approval" in rebuilt.nodes
+    assert session.graph_key == (session.generation, False, True)
+
+
+def test_settings_patch_while_streaming_is_409(client, sid):
+    session = client.app.state.store.get(sid)
+    session.chat_lock.acquire()
+    try:
+        r = client.patch(f"/api/sessions/{sid}/settings", json={"enable_hitl": True})
+        assert r.status_code == 409 and r.json() == {"error": "A reply is already streaming"}
+        assert session.settings.enable_hitl is False
+    finally:
+        session.chat_lock.release()
+    assert client.patch(f"/api/sessions/{sid}/settings", json={"enable_hitl": True}).status_code == 200
 
 
 def test_unknown_session_is_404(client):

@@ -108,7 +108,9 @@ def build_graph(
     graph.add_edge(START, "agent")
 
     if tools:
-        graph.add_node("tools", ToolNode(tools))
+        # A raising tool becomes an error ToolMessage instead of aborting the run, so the
+        # checkpointed history never keeps a tool call without an answer.
+        graph.add_node("tools", ToolNode(tools, handle_tool_errors=True))
         if enable_hitl:
             graph.add_node("human_approval", human_approval_node)
             graph.add_conditional_edges(

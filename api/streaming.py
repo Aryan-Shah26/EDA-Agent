@@ -8,8 +8,10 @@ and also ToolMessages from the tools node, so only `agent` AI text becomes
 `token`. The `updates` channel carries each node's completed output: tool calls
 proposed by `agent` become `tool_start`, ToolMessages from `tools` become
 `tool_end`, and the last tool-call-free AIMessage is the turn's answer. A tool
-that raises aborts the run before `tools` reports, so its still-running calls
-are closed as `tool_end` errors ahead of the `error` event.
+that raises becomes an error ToolMessage (the ToolNode handles tool errors), so
+its card closes as an `error` `tool_end` and the turn continues. Should the run
+still abort mid-tools, its still-running calls are closed as `tool_end` errors
+ahead of the `error` event.
 
 Approvals (spec §4.3): with HITL on, proposed calls wait at `human_approval`
 instead of starting, and `finish` emits `approval_required`. Whether calls are
@@ -41,6 +43,7 @@ Event = tuple[str, dict]
 RATE_LIMITED = "Rate limited by the model provider. Try again in a moment."
 NO_RESPONSE = "(no response)"
 APPROVAL_PENDING = "Approve or reject the pending tool call first"
+BUSY = "A reply is already streaming"
 
 
 class ChatEventMapper:

@@ -3,10 +3,10 @@ import gc
 
 import pytest
 from fastapi.testclient import TestClient
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
-from api.llm import strip_code_fences
+from api.llm import get_session_graph, strip_code_fences
 from api.main import create_app
 from api.routes.chat import _start_turn
 from api.sessions import SessionStore
@@ -158,6 +158,7 @@ def test_stream_stops_when_dataset_is_replaced(tmp_path):
 
 
 def test_raising_tool_closes_its_card_as_error(client, sid, sample_csv, monkeypatch):
+    """A tool exception becomes an error ToolMessage: the card closes and the turn goes on."""
     upload(client, sid, sample_csv)
 
     def boom(**_):
@@ -165,13 +166,60 @@ def test_raising_tool_closes_its_card_as_error(client, sid, sample_csv, monkeypa
 
     monkeypatch.setattr(REGISTRY.get("missingness_report"), "fn", boom)
     events = chat(client, sid)
-    assert [ev for ev, _ in events] == ["tool_start", "tool_end", "error", "done"]
+    assert [ev for ev, _ in events if ev != "token"] == ["tool_start", "tool_end", "message_done", "done"]
     end = events[1][1]
     assert end["call_id"] == "call_1" and end["name"] == "missingness_report"
-    assert end["status"] == "error" and end["summary"] == "kaboom" and end["artifact"] is None
+    assert end["status"] == "error" and "kaboom" in end["summary"] and end["artifact"] is None
     assert isinstance(end["duration_ms"], int)
-    assert events[2] == ("error", {"message": "kaboom"})
+    assert ("message_done", {"content": "Answer one"}) in events
     assert client.app.state.store.get(sid).feed["call_1"]["status"] == "error"
+
+
+def _unanswered_calls(client, sid) -> list[str]:
+    """Tool-call ids in the checkpointed history that have no ToolMessage."""
+    session = client.app.state.store.get(sid)
+    state = session.graph.get_state({"configurable": {"thread_id": session.thread_id}})
+    messages = state.values["messages"]
+    answered = {m.tool_call_id for m in messages if isinstance(m, ToolMessage)}
+    return [tc["id"] for m in messages if isinstance(m, AIMessage)
+            for tc in m.tool_calls if tc["id"] not in answered]
+
+
+def test_turn_after_raising_tool_succeeds(client, sid, sample_csv, monkeypatch):
+    upload(client, sid, sample_csv)
+
+    def boom(**_):
+        raise RuntimeError("kaboom")
+
+    monkeypatch.setattr(REGISTRY.get("missingness_report"), "fn", boom)
+    chat(client, sid)
+    events = chat(client, sid, "And now?")
+    assert [ev for ev, _ in events if ev != "token"] == ["message_done", "done"]
+    assert ("message_done", {"content": "Answer two"}) in events
+    assert _unanswered_calls(client, sid) == []
+
+
+def test_interrupted_tool_calls_are_closed_before_next_turn(client, sid, sample_csv):
+    """A checkpoint left paused before `tools` gets its calls answered as cancelled."""
+    upload(client, sid, sample_csv)
+    session = client.app.state.store.get(sid)
+    graph = get_session_graph(session, client.app.state.llm_factory, client.app.state.checkpointer)
+    config = {"configurable": {"thread_id": session.thread_id}}
+    stale = {"name": "missingness_report", "args": {}, "id": "stale_call"}
+    graph.update_state(config, {"messages": [HumanMessage("first"), AIMessage(content="", tool_calls=[stale])],
+                                "dco": session.dco}, as_node="agent")
+    session.feed["stale_call"] = {"call_id": "stale_call", "name": "missingness_report",
+                                  "args": {}, "status": "running"}
+    assert graph.get_state(config).next == ("tools",)
+
+    events = chat(client, sid)
+    assert ("message_done", {"content": "Answer one"}) in events
+    assert _unanswered_calls(client, sid) == []
+    closed = [m for m in graph.get_state(config).values["messages"]
+              if isinstance(m, ToolMessage) and m.tool_call_id == "stale_call"]
+    assert len(closed) == 1 and closed[0].status == "error"
+    assert closed[0].content == "Cancelled: the previous turn was interrupted"
+    assert session.feed["stale_call"]["status"] == "error"
 
 
 def test_dropped_stream_releases_lock(client, sid, sample_csv):
