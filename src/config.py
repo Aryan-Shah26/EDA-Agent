@@ -36,7 +36,7 @@ class MemoryConfig:
 @dataclass
 class SandboxConfig:
     max_cpu_seconds: int = 10
-    max_memory_mb: int = 50
+    max_memory_mb: int = 1024  # pandas alone needs >50MB
     timeout_seconds: int = 10
     max_self_correct_attempts: int = 2
 
@@ -47,7 +47,7 @@ class LLMConfig:
     models: dict = field(default_factory=lambda: {
         "fast": "openai/gpt-oss-20b",
         "reasoning": "openai/gpt-oss-120b",
-        "vision": "meta-llama/llama-4-scout-17b-16e-instruct",  # gpt-oss is text-only
+        "vision": "qwen/qwen3.8-27b",  # gpt-oss is text-only; verified to accept images on Groq
     })
 
 

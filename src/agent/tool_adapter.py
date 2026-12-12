@@ -17,6 +17,7 @@ from traccia import observe
 
 from ..tools.registry import REGISTRY, ProcessSpec, ProcessCost
 from ..tools.sandbox import run_sandboxed, run_with_self_correction
+from ..tools.sql_tool import run_sql
 from ..tools.summaries import MAX_SUMMARY_CHARS, summarize
 from ..ingestion.data_context import DataContextObject
 
@@ -124,12 +125,39 @@ def build_sandbox_tool(dco: DataContextObject, fix_fn: Optional[Callable[[str, s
     )
 
 
+class _SqlArgs(BaseModel):
+    sql: str = Field(description=(
+        "One DuckDB SELECT statement over table `t` (the whole dataset, all rows). "
+        "Aggregate in SQL; results are capped at 200 rows."
+    ))
+
+
+def build_sql_tool(path: str) -> StructuredTool:
+    """Read-only SQL over the full dataset (see sql_tool.run_sql). Preferred over
+    run_python_code for counts, group-bys and filters: exact on every row, not a sample."""
+    def _run(sql: str) -> tuple[str, dict[str, Any]]:
+        result = run_sql(sql, path)
+        return summarize("run_sql", result), result
+
+    return StructuredTool.from_function(
+        func=_run,
+        name="run_sql",
+        description=(
+            "Run a read-only SQL SELECT over the FULL dataset (table `t`) for exact counts, "
+            "rates, group-bys and filters - use it for any number you will quote."
+        ),
+        args_schema=_SqlArgs,
+        response_format="content_and_artifact",
+    )
+
+
 def build_tools_for_session(
     dco: DataContextObject,
     llm_fn: Optional[Callable[[str], str]] = None,
     search_fn: Optional[Callable[[str], str]] = None,
     categories: Optional[list[str]] = None,
     enable_sandbox: bool = False,
+    sql_path: Optional[str] = None,
     sandbox_fix_fn: Optional[Callable[[str, str], str]] = None,
 ) -> list[StructuredTool]:
     """
@@ -137,6 +165,7 @@ def build_tools_for_session(
     skipped if llm_fn wasn't injected, NETWORK-cost ones if search_fn
     wasn't - so the model only ever sees tools that will actually work,
     instead of finding out via a ValueError after it decides to call one.
+    The run_sql tool is added only when sql_path (the dataset file) is given.
     The sandbox code-execution tool is OFF by default (enable_sandbox=True
     to include it) since it's higher-risk than a fixed registered function.
     """
@@ -152,5 +181,8 @@ def build_tools_for_session(
 
     if enable_sandbox:
         tools.append(build_sandbox_tool(dco, fix_fn=sandbox_fix_fn))
+
+    if sql_path:
+        tools.append(build_sql_tool(sql_path))
 
     return tools

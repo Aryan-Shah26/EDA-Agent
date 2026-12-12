@@ -5,7 +5,7 @@
  * needed) and the Vite dev server, which proxies `/api` to it. The API server uses the
  * repo venv's Python when one exists so the run works without an activated venv, and
  * falls back to `python` on PATH (CI). The API is always started fresh: a server already
- * on port 8000 may not be in fake-LLM mode (Playwright then fails fast on the busy port
+ * on port 8001 may not be in fake-LLM mode (Playwright then fails fast on the busy port
  * instead of testing against a real model). A running Vite dev server is reused
  * locally; CI always starts a fresh one.
  */
@@ -26,9 +26,9 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
     {
-      command: `${python} -m uvicorn --factory api.main:create_app --port 8000`,
+      command: `${python} -m uvicorn --factory api.main:create_app --port 8001`,
       cwd: "..",
-      url: "http://localhost:8000/api/processes",
+      url: "http://localhost:8001/api/processes",
       // An empty TRACCIA_API_KEY keeps tracing off (load_dotenv never overrides a set variable).
       env: { ...(process.env as Record<string, string>), EDA_FAKE_LLM: "1", TRACCIA_API_KEY: "" },
       reuseExistingServer: false,

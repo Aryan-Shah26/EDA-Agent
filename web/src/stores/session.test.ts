@@ -338,6 +338,17 @@ describe("handleSessionGone", () => {
     expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
+  it("a 404 during loadDataset starts a new session and clears loading", async () => {
+    useSession.setState({ sid: "s-old", loading: false });
+    mocked.uploadDataset.mockRejectedValue(new ApiError(404, "Session not found"));
+    mocked.createSession.mockResolvedValue({ session_id: "s-new" });
+
+    await useSession.getState().loadDataset(new File(["a,b\n1,2"], "d.csv"));
+
+    await vi.waitFor(() => expect(useSession.getState().sid).toBe("s-new"));
+    expect(useSession.getState().loading).toBe(false);
+  });
+
   it("is used by other requests' error reports (refreshProfile)", async () => {
     useSession.setState({ sid: "s-old", profile });
     mocked.getDataset.mockRejectedValue(new ApiError(404, "Session not found"));

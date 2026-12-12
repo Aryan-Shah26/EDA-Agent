@@ -161,7 +161,7 @@ cp .env.example .env
 
 **Demo without an API key:** set `EDA_FAKE_LLM=1` (in `.env` or the shell) to replace the Groq models with a scripted offline model. Chat answers are canned, but the full flow works: tool calls, the Agent feed, and approvals.
 
-**Tracing (optional):** set `TRACCIA_API_KEY` (and `TRACCIA_ENDPOINT` if not the default `http://localhost:4318/v2/traces`). The trace service must not use port 8000, which the API uses.
+**Tracing (optional):** set `TRACCIA_API_KEY` (and `TRACCIA_ENDPOINT` if not the default `http://localhost:8000/v2/traces`). The API listens on 8001 so a trace service on 8000 is left alone.
 
 All tunable parameters (sample size, token budget, model IDs, sandbox limits, etc.) live in [`src/config.py`](src/config.py) — a single-file edit instead of grepping the codebase.
 
@@ -169,7 +169,7 @@ All tunable parameters (sample size, token budget, model IDs, sandbox limits, et
 
 ### Running the App
 
-Development (Vite on 5173 with hot reload, API on 8000). Activate the virtual environment first so `python` resolves to it:
+Development (Vite on 5173 with hot reload, API on 8001). Activate the virtual environment first so `python` resolves to it:
 
 ```bash
 # Windows:
@@ -181,16 +181,16 @@ cd web
 npm run dev
 ```
 
-Then open <http://localhost:5173>. `npm run dev` starts both the API (`python -m uvicorn --factory api.main:create_app --reload --port 8000`) and the Vite dev server, which proxies `/api` to it.
+Then open <http://localhost:5173>. `npm run dev` starts both the API (`python -m uvicorn --factory api.main:create_app --reload --port 8001`) and the Vite dev server, which proxies `/api` to it.
 
 Built mode (a single server serves the compiled UI):
 
 ```bash
 cd web && npm run build && cd ..
-python -m uvicorn --factory api.main:create_app --port 8000
+python -m uvicorn --factory api.main:create_app --port 8001
 ```
 
-Then open <http://localhost:8000>.
+Then open <http://localhost:8001>.
 
 ### Workflow
 
@@ -223,6 +223,10 @@ cd web && npm test
 cd web && npx playwright install chromium   # first time only
 npm run e2e
 ```
+
+## Accuracy eval
+
+`python -m evals.run_eval` asks the real agent (Groq, spends tokens) ten questions about the sample dataset and checks each answer against ground truth computed with DuckDB on the full file. The agent's `run_sql` tool answers from every row, not the sample.
 
 ## Tech Stack
 

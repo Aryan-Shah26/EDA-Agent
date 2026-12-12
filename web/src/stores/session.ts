@@ -421,7 +421,9 @@ export const useSession = create<SessionState>()((set, get) => {
       if (!isApiError(e, SESSION_GONE)) return false;
       if (!restarting) {
         get().resetForNewDataset();
-        set({ sid: null });
+        // The reset above supersedes an in-flight loadDataset, whose finally then skips
+        // clearing `loading`; clear it here or the skeleton never goes away.
+        set({ sid: null, loading: false });
         sessionStorage.removeItem(SID_KEY);
         toast.error(SERVER_RESTARTED);
         restarting = startSession()

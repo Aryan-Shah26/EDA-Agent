@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n api,web \"npm:dev:api\" \"npm:dev:web\"",
-    "dev:api": "cd .. && python -m uvicorn --factory api.main:create_app --reload --port 8000",
+    "dev:api": "cd .. && python -m uvicorn --factory api.main:create_app --reload --port 8001",
     "dev:web": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",

@@ -37,7 +37,10 @@ profile of it below.
 
 {data_context}
 
-You write Python code to answer user questions about a pandas DataFrame named `df`.
+Every number you state must come from a tool result in this conversation. If a tool fails \
+or returns nothing useful, say so and fix the call or ask the user - never estimate, invent or \
+"simulate" values. When a SQL tool is available, use it for counts, rates and group-bys: it \
+runs on every row, and the table is named `t`. Write plain Markdown; the UI does not render LaTeX.
 """
 
 

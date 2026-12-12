@@ -84,6 +84,7 @@ def get_session_graph(
         session.dco,
         llm_fn=llm_fn,
         enable_sandbox=settings.enable_sandbox,
+        sql_path=session.dataset_path,
         sandbox_fix_fn=_sandbox_fix_fn(llm_fn) if settings.enable_sandbox else None,
     )
     session.graph = build_graph(llm=factory("reasoning"), tools=tools,
