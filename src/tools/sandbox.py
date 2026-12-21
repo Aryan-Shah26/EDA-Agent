@@ -17,7 +17,9 @@ import ast
 import json
 import os
 
+import shutil
 import subprocess
+import tempfile
 from traccia import observe
 import sys
 import uuid
@@ -58,7 +60,9 @@ def watchdog():
             pass
         time.sleep(0.05)
 
-threading.Thread(target=watchdog, daemon=True).start()
+import psutil  # imported before the audit hook goes on
+if os.name != "posix":  # POSIX gets RLIMIT_AS; psutil there reads /proc, which the hook denies
+    threading.Thread(target=watchdog, daemon=True).start()
 
 sample_path = os.environ["SANDBOX_SAMPLE_PATH"]
 output_path = os.environ["SANDBOX_OUTPUT_PATH"]
@@ -68,6 +72,29 @@ with open(code_path) as f:
     user_code = f.read()
 
 df = pd.read_parquet(sample_path)
+out = open(output_path, "w")  # opened before the hook: the only file this process may write
+
+# Runtime layer: audit hooks see what pandas/numpy do internally (read_csv, to_csv,
+# read_pickle, sockets), which the AST check cannot. Installed hooks cannot be removed.
+import sys
+sys.dont_write_bytecode = True
+_PY_ROOTS = tuple({os.path.realpath(p) + os.sep for p in (sys.prefix, sys.base_prefix, sys.exec_prefix)})
+_DENY_PREFIXES = ("socket.", "subprocess.", "os.", "shutil.", "ctypes.", "urllib.", "http.",
+                  "pickle.", "winreg.", "sqlite3.", "glob.", "pathlib.")
+
+def _audit(event, args):
+    if event == "open":
+        path, mode, flags = args
+        if isinstance(path, int):
+            return  # an already-open descriptor
+        writing = any(c in (mode or "") for c in "wax+") or (mode is None and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT))
+        real = os.path.realpath(os.fsdecode(path))
+        if writing or not real.startswith(_PY_ROOTS):  # read-only, inside the Python install (lazy imports)
+            raise PermissionError(f"sandbox: file access denied: {path}")
+    elif event.startswith(_DENY_PREFIXES):
+        raise PermissionError(f"sandbox: operation denied: {event}")
+
+sys.addaudithook(_audit)
 
 # Safe import wrapper: only allows the same modules the AST validator permits
 _REAL_IMPORT = __builtins__.__import__ if hasattr(__builtins__, "__import__") else __import__
@@ -101,11 +128,11 @@ try:
     elif hasattr(result, "to_dict"):
         result = result.to_dict()
         
-    with open(output_path, "w") as f:
-        json.dump({"success": True, "result": result}, f, default=str)
+    json.dump({"success": True, "result": result}, out, default=str)
 except Exception as e:
-    with open(output_path, "w") as f:
-        json.dump({"success": False, "error": f"{type(e).__name__}: {e}", "traceback": traceback.format_exc()}, f)
+    json.dump({"success": False, "error": f"{type(e).__name__}: {e}", "traceback": traceback.format_exc()}, out)
+finally:
+    out.close()
 '''
 
 
@@ -205,10 +232,12 @@ def run_sandboxed(code: str, dco, scratch_dir: str = None) -> dict:
         "SANDBOX_MAX_MEM_MB": str(CONFIG.sandbox.max_memory_mb),
     }
 
+    work_dir = tempfile.mkdtemp(prefix="sandbox_")
     try:
         proc = subprocess.run(
             [sys.executable, runner_path],
             env=env,
+            cwd=work_dir,  # empty throwaway dir: relative paths land nowhere useful
             timeout=CONFIG.sandbox.timeout_seconds,
             preexec_fn=_limit_resources if os.name == "posix" else None,
             capture_output=True, text=True,
@@ -217,13 +246,17 @@ def run_sandboxed(code: str, dco, scratch_dir: str = None) -> dict:
         return {"success": False, "violations": [], "result": None,
                 "error": f"execution exceeded {CONFIG.sandbox.timeout_seconds}s timeout"}
     finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
         for p in (code_path, runner_path):
             try:
                 os.remove(p)
             except OSError:
                 pass
 
-    if not os.path.exists(output_path):
+    # The runner creates the file up front, so a killed run leaves it empty rather than missing
+    if not os.path.exists(output_path) or os.path.getsize(output_path) == 0:
+        if os.path.exists(output_path):
+            os.remove(output_path)
         stderr_tail = (proc.stderr or "").strip()[-2000:]
         return {"success": False, "violations": [], "result": None,
                 "error": stderr_tail or "sandboxed process produced no output (likely killed by a resource limit)"}
