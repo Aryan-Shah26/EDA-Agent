@@ -1,0 +1,19 @@
+# docker compose up --build   ->  http://localhost:8001
+# Needs GROQ_API_KEY in .env; set EDA_FAKE_LLM=1 there to try the UI without a key.
+services:
+  app:
+    build: .
+    ports:
+      - "8001:8001"
+    env_file: .env
+    # Container-level limits back the in-process sandbox checks (audit hooks, RLIMIT_AS).
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g        # uploads, samples, sandbox scratch and the chat checkpoint DB live here
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 256
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

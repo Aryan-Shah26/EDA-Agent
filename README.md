@@ -1,5 +1,7 @@
 # EDA Agent V4
 
+[![CI](https://github.com/Aryan-Shah26/EDA-Agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Aryan-Shah26/EDA-Agent/actions/workflows/ci.yml)
+
 An AI-powered Exploratory Data Analysis agent that profiles datasets, detects targets, suggests features, trains baseline models, and answers analytical questions through a conversational co-pilot — all without ever pulling a full dataset into memory.
 
 ## Key Features
@@ -193,6 +195,14 @@ python -m uvicorn --factory api.main:create_app --port 8001
 
 Then open <http://localhost:8001>.
 
+Docker (one container: API and built UI):
+
+```bash
+docker compose up --build
+```
+
+Then open <http://localhost:8001>. It reads `.env` (set `EDA_FAKE_LLM=1` there to try the UI without a Groq key). The compose file runs the container as a non-root user with a read-only filesystem, no Linux capabilities, a 2 GB memory cap and a process limit. These container limits back the sandbox's own checks.
+
 ### Workflow
 
 1. **Load a dataset** — drop a CSV, TSV, Parquet or JSON file on the start screen, or click *Try a sample dataset*. *Replace dataset* swaps it later; *New session* starts over.
@@ -212,6 +222,8 @@ The gear icon in the top bar opens a popover with two per-session switches:
 | **Approve each tool call** | Human-in-the-loop: the chat pauses before each tool call and shows Approve / Reject buttons with the pending call visible |
 
 ## Running Tests
+
+CI (`.github/workflows/ci.yml`) runs on every push and pull request: Python tests and the no-LLM benchmarks on Linux, web lint, tests and build, and a smoke test of the Docker image started with the same limits as `docker-compose.yml`.
 
 ```bash
 # Python (from the repo root, venv activated)
