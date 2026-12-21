@@ -71,6 +71,11 @@ def profile_dataset(
             is_numeric = dtype.upper() in NUMERIC_TYPES
             col_meta.append((col, dtype, is_numeric))
 
+        # Exact distinct counts below the threshold: HyperLogLog was off by >5% on most
+        # small-file columns, which skews identifier/cardinality checks downstream.
+        exact_distinct = n_rows <= CONFIG.ingestion.exact_distinct_max_rows
+        distinct_fn = "COUNT(DISTINCT {})" if exact_distinct else "approx_count_distinct({})"
+
         # 2. Execute profiling in batches (avoids SQL explosion on wide datasets)
         all_row_data = []
         for batch_start in range(0, len(col_meta), MAX_COLUMNS_PER_QUERY):
@@ -79,7 +84,7 @@ def profile_dataset(
             for col, dtype, is_numeric in batch:
                 qcol = f'"{col}"'
                 select_exprs.append(f"COUNT(*) FILTER (WHERE {qcol} IS NULL)")
-                select_exprs.append(f"approx_count_distinct({qcol})")
+                select_exprs.append(distinct_fn.format(qcol))
                 if is_numeric:
                     select_exprs.extend([
                         f"MIN({qcol})",
@@ -107,7 +112,7 @@ def profile_dataset(
                 null_count=null_count,
                 null_pct=(null_count / n_rows) if n_rows else 0.0,
                 distinct_count=distinct_count,
-                distinct_is_approx=True,
+                distinct_is_approx=not exact_distinct,
             )
             
             if is_numeric:

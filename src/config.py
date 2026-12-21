@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 class IngestionConfig:
     sample_size: int = 10000          # reservoir sample rows held in memory/parquet
     sample_dir: str = "/tmp/eda_agent_samples"
+    exact_distinct_max_rows: int = 1_000_000  # above this, distinct counts use HyperLogLog
 
 
 @dataclass
