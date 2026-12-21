@@ -106,9 +106,9 @@ def _run_pytest(pytest_filter: list[str], markers: str = None, verbose: bool = F
         "pass_rate": round(passed / total, 4) if total > 0 else 0,
         "runtime_seconds": round(elapsed, 2),
         "failing_tests": failing_tests,
-        "stdout": stdout_text if verbose else stdout_text[-1500:],
+        "stdout": (stdout_text if verbose else stdout_text[-1500:]).replace(PROJECT_ROOT, "."),  # no local paths in the committed report
         "returncode": returncode,
-        "junit_path": junit_path,
+        "junit_path": os.path.relpath(junit_path, PROJECT_ROOT),
     }
 
 

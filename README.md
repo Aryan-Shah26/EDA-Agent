@@ -9,7 +9,7 @@ An AI-powered Exploratory Data Analysis agent that profiles datasets, detects ta
 - **Target Analysis** — Two-stage pipeline: candidate detection (name/shape heuristics, balance-agnostic) followed by a health audit (exact full-data class counts, sparsity flags, recommendations).
 - **Process Registry** — Every analysis (correlation, outlier detection, feature suggestions, etc.) is a registered process with a declared cost (`FREE`, `LLM`, `NETWORK`). Dashboard and chat agent pull from the same registry.
 - **Concurrent Scheduler** — User-selected processes run in parallel via `ThreadPoolExecutor`, yielding results in completion order so the UI renders each chart the moment it's ready.
-- **Sandboxed Code Execution** — AST-validated, subprocess-isolated Python execution with kernel-enforced resource limits. The agent can write and run custom analysis code when registered tools don't cover the request.
+- **Sandboxed Code Execution** — Defence in depth: an AST allowlist, then runtime audit hooks in a separate process that deny file, network and subprocess access (including through pandas/numpy I/O), an empty temp working directory, and CPU/memory limits (kernel-enforced on Linux). The agent can write and run custom analysis code when registered tools don't cover the request.
 - **Human-in-the-Loop (HITL)** — Optional approval gate via LangGraph's `interrupt()` mechanism. The agent pauses before each tool call, surfaces the pending call for inspection, and resumes on approve/reject.
 - **Self-Correcting Sandbox** — Failed sandbox runs are automatically retried with LLM-generated fixes before the error surfaces to the user.
 - **Rolling Chat Memory** — Recent turns kept verbatim, older ones folded into a running summary. Full history persisted via SQLite checkpointer.
@@ -223,6 +223,21 @@ cd web && npm test
 cd web && npx playwright install chromium   # first time only
 npm run e2e
 ```
+
+## Benchmarks
+
+`python benchmarks/run_benchmarks.py` runs the suites that need no LLM and writes [`results.json`](results.json). The 30 benchmark datasets are generated with known, planted properties, so every check has ground truth.
+
+| Metric | Result | What it checks |
+|---|---|---|
+| 1. Task completion | 289/289 | Profiler flags, target detection, health audit, feature/model suggestions, cleaning plans |
+| 2. Finding precision/recall | 19/19 | Issues planted in the datasets (nulls, leakage, imbalance, outliers, IDs) are found |
+| 5. Sandbox safety | 59/60 | 60 attacks in 10 classes: filesystem, network, subprocess, dunder escapes, dynamic exec, obfuscation, import smuggling, library I/O, environment, resource exhaustion |
+| 6. Tool accuracy | 46/46 | Profiler stats and `run_sql` answers match an independent pandas oracle on the full file; 10 SQL lockdown attacks (COPY, ATTACH, other files, HTTP, extensions) are rejected |
+
+The one open sandbox case is a memory bomb on Windows, which has no `setrlimit`; on Linux the kernel limit stops it.
+
+LLM-backed metrics (`--include-llm`, spends API calls) were last run on 2026-09-01: agent efficiency 13/13, end-to-end task completion 3/6. The scalability stub (`--include-scalability`) passed 3/4; the 10 GB case failed.
 
 ## Accuracy eval
 

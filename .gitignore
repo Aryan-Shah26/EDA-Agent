@@ -5,7 +5,6 @@ __pycache__/
 *.sqlite
 /tmp/eda_agent_samples/
 venv/
-results.json
 benchmark_fixed.zip
 benchmarks/benchmark_report.json
 benchmarks/_junit/
