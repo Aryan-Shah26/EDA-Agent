@@ -520,8 +520,17 @@ class TestSandbox:
     # -- _limit_resources --
 
     def test_limit_resources_no_crash(self):
-        """Should return silently on Windows (resource is None)."""
-        _limit_resources()  # Must not raise
+        """Applies the limits in a child, as run_sandboxed does: calling it here would cap
+        pytest itself on POSIX. On Windows it is a no-op."""
+        import subprocess, sys
+        if os.name != "posix":
+            _limit_resources()  # no-op without the resource module
+            return
+        out = subprocess.run(
+            [sys.executable, "-c", "import resource; print(resource.getrlimit(resource.RLIMIT_AS)[0])"],
+            preexec_fn=_limit_resources, capture_output=True, text=True, check=True,
+        ).stdout
+        assert int(out) == CONFIG.sandbox.max_memory_mb * 1024 * 1024
 
 
 # ============================================================================

@@ -230,6 +230,11 @@ def run_sandboxed(code: str, dco, scratch_dir: str = None) -> dict:
         "SANDBOX_OUTPUT_PATH": output_path,
         "SANDBOX_CODE_PATH": code_path,
         "SANDBOX_MAX_MEM_MB": str(CONFIG.sandbox.max_memory_mb),
+        # One BLAS thread: OpenBLAS reserves a buffer per core at import, which alone can
+        # exceed RLIMIT_AS on many-core Linux hosts and fail every numpy import.
+        "OPENBLAS_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
     }
 
     work_dir = tempfile.mkdtemp(prefix="sandbox_")

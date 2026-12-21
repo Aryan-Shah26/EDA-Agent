@@ -164,7 +164,7 @@ cp .env.example .env
 
 **Demo without an API key:** set `EDA_FAKE_LLM=1` (in `.env` or the shell) to replace the Groq models with a scripted offline model. Chat answers are canned, but the full flow works: tool calls, the Agent feed, and approvals.
 
-**Tracing (optional):** set `TRACCIA_API_KEY` (and `TRACCIA_ENDPOINT` if not the default `http://localhost:8000/v2/traces`). The API listens on 8001 so a trace service on 8000 is left alone.
+**Tracing (optional):** set `TRACCIA_API_KEY`. Traces go to Traccia's hosted API (`https://api.traccia.ai/v2/traces`); set `TRACCIA_ENDPOINT` to send them elsewhere, such as a self-hosted server.
 
 All tunable parameters (sample size, token budget, model IDs, sandbox limits, etc.) live in [`src/config.py`](src/config.py) — a single-file edit instead of grepping the codebase.
 

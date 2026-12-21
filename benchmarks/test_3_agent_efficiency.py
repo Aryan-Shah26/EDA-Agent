@@ -161,9 +161,10 @@ class TestSchedulerEfficiency:
         print(f"  Concurrent: {conc_time:.4f}s")
         print(f"  Speedup:    {seq_time / conc_time:.2f}x" if conc_time > 0 else "  N/A")
 
-        # Concurrent should not be drastically slower than sequential
-        assert conc_time <= seq_time * 2.0, (
-            f"Concurrent ({conc_time:.2f}s) > 2x sequential ({seq_time:.2f}s)"
+        # Concurrent should not be drastically slower than sequential. The 0.25s slack covers
+        # thread start-up, which dominates when the whole workload takes ~0.05s.
+        assert conc_time <= seq_time * 2.0 + 0.25, (
+            f"Concurrent ({conc_time:.2f}s) > 2x sequential ({seq_time:.2f}s) + 0.25s"
         )
 
 
