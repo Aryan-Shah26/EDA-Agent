@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/Aryan-Shah26/EDA-Agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Aryan-Shah26/EDA-Agent/actions/workflows/ci.yml)
 
+Live demo: <https://eda-agent.fly.dev> (deployed from `main` by CI after all checks pass; bring your own Groq key in Settings if you like).
+
 An AI-powered Exploratory Data Analysis agent that profiles datasets, detects targets, suggests features, trains baseline models, and answers analytical questions through a conversational co-pilot — all without ever pulling a full dataset into memory.
 
 ## Key Features
