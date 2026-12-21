@@ -5,3 +5,18 @@ __pycache__/
 *.sqlite
 /tmp/eda_agent_samples/
 venv/
+benchmark_fixed.zip
+benchmarks/benchmark_report.json
+benchmarks/_junit/
+test_wide.py
+/scratch
+%SystemDrive%/
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
+
+# local AI-tool state
+.claude/
+.superpowers/
+docs/superpowers/

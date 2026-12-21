@@ -124,8 +124,32 @@ class DataContextObject:
             if running + cost > token_budget:
                 if name == "schema":
                     remaining_chars = max(token_budget - running, 0) * 4
+                    # Truncate at line boundaries, not mid-character
                     truncated = text[:remaining_chars]
-                    output_parts.append(truncated + "\n  ... (schema truncated - more columns omitted)")
+                    last_newline = truncated.rfind("\n")
+                    if last_newline > 0:
+                        truncated = truncated[:last_newline]
+                    # Count how many columns were included vs omitted
+                    included = truncated.count("\n  - ")
+                    omitted = len(self.columns) - included
+                    # Build a dtype summary for omitted columns
+                    if omitted > 0:
+                        omitted_cols = list(self.columns.values())[included:]
+                        dtype_counts: dict[str, int] = {}
+                        for p in omitted_cols:
+                            dtype_counts[p.dtype] = dtype_counts.get(p.dtype, 0) + 1
+                        dtype_summary = ", ".join(
+                            f"{count} {dtype}" for dtype, count in sorted(
+                                dtype_counts.items(), key=lambda x: -x[1]
+                            )
+                        )
+                        truncated += (
+                            f"\n  ... and {omitted} more columns omitted "
+                            f"({dtype_summary})"
+                        )
+                    else:
+                        truncated += "\n  ... (schema truncated)"
+                    output_parts.append(truncated)
                     running += est_tokens(truncated)
                 continue
             output_parts.append(text)

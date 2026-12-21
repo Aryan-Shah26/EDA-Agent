@@ -2,7 +2,7 @@
 Built-in deterministic processes (free, sample-based, no LLM/network).
 Each returns structured data, never a rendered chart - chart rendering is
 a UI-layer concern, kept decoupled from computation so the same result can
-be rendered by Streamlit, fed to the chat agent as text, or unit-tested
+be rendered by the web UI, fed to the chat agent as text, or unit-tested
 without a UI at all.
 """
 import pandas as pd
@@ -263,7 +263,7 @@ def context_aware_cleaning_plan(dco: DataContextObject, llm_fn=None, **_):
     - "Domain Reason": string (Your real-world, context-aware justification)
     """
 
-    # 3. Call the LLM (Using the fast Llama-3 8B model injected by the UI)
+    # 3. Call the LLM (Using the fast gpt-oss-20b model injected by the UI)
     try:
         raw_response = llm_fn(prompt).strip()
         

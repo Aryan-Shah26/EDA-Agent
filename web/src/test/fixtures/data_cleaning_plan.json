@@ -1,0 +1,1 @@
+{"type": "table", "data": [{"Column": "last_login_days", "Null %": "11.7%", "Recommended Action": "Fill Mean", "Statistical Reason": "Symmetric numeric distribution."}, {"Column": "discount_code", "Null %": "69.1%", "Recommended Action": "Drop Column", "Statistical Reason": "Missing 69.1% of data (>60% threshold)."}]}

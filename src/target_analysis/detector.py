@@ -8,6 +8,7 @@ minority binary column scores identically to a 50/50 binary column here.
 Balance is evaluated separately and later, in health_audit.py.
 """
 import re
+from traccia import observe
 from ..ingestion.data_context import DataContextObject
 
 TARGET_KEYWORDS = {
@@ -24,6 +25,7 @@ def _tokens(name: str) -> set[str]:
     return set(re.split(r"[^a-z0-9]+", name.lower())) - {""}
 
 
+@observe(skip_args=["dco"])
 def detect_target_candidates(dco: DataContextObject) -> list[dict]:
     """
     Score every column as a potential target. Returns a list of

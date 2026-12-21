@@ -14,6 +14,13 @@ from src.ingestion.data_context import DataContextObject, ColumnProfile, TargetS
 from src.ingestion.profiler import profile_dataset
 
 
+@pytest.fixture(autouse=True)
+def _no_tracing(monkeypatch):
+    """Keep tests from exporting traces: `create_app` calls `init_tracing`, which
+    is a no-op without the key (load_dotenv already ran, so removing it suffices)."""
+    monkeypatch.delenv("TRACCIA_API_KEY", raising=False)
+
+
 @pytest.fixture
 def sample_csv(tmp_path):
     """Creates a small CSV with mixed types (numeric, categorical, binary target)."""

@@ -9,7 +9,7 @@ An AI-powered Exploratory Data Analysis agent that profiles datasets, detects ta
 - **Target Analysis** — Two-stage pipeline: candidate detection (name/shape heuristics, balance-agnostic) followed by a health audit (exact full-data class counts, sparsity flags, recommendations).
 - **Process Registry** — Every analysis (correlation, outlier detection, feature suggestions, etc.) is a registered process with a declared cost (`FREE`, `LLM`, `NETWORK`). Dashboard and chat agent pull from the same registry.
 - **Concurrent Scheduler** — User-selected processes run in parallel via `ThreadPoolExecutor`, yielding results in completion order so the UI renders each chart the moment it's ready.
-- **Sandboxed Code Execution** — AST-validated, subprocess-isolated Python execution with kernel-enforced resource limits. The agent can write and run custom analysis code when registered tools don't cover the request.
+- **Sandboxed Code Execution** — Defence in depth: an AST allowlist, then runtime audit hooks in a separate process that deny file, network and subprocess access (including through pandas/numpy I/O), an empty temp working directory, and CPU/memory limits (kernel-enforced on Linux). The agent can write and run custom analysis code when registered tools don't cover the request.
 - **Human-in-the-Loop (HITL)** — Optional approval gate via LangGraph's `interrupt()` mechanism. The agent pauses before each tool call, surfaces the pending call for inspection, and resumes on approve/reject.
 - **Self-Correcting Sandbox** — Failed sandbox runs are automatically retried with LLM-generated fixes before the error surfaces to the user.
 - **Rolling Chat Memory** — Recent turns kept verbatim, older ones folded into a running summary. Full history persisted via SQLite checkpointer.
@@ -54,8 +54,14 @@ An AI-powered Exploratory Data Analysis agent that profiles datasets, detects ta
                     +-------------------------------+
                                     |
                     +-------------------------------+
-                    |     Streamlit UI (ui/)         |
-                    |  Dashboard tabs + AI Co-Pilot  |
+                    |     FastAPI + SSE (api/)       |
+                    |  REST endpoints, run + chat    |
+                    |  event streams                 |
+                    +-------------------------------+
+                                    |
+                    +-------------------------------+
+                    |     React + Vite UI (web/)     |
+                    |  Chat pane + analysis tabs     |
                     +-------------------------------+
 ```
 
@@ -92,15 +98,25 @@ EDA Agent/
 │   │   └── chat_memory.py        # Rolling chat memory with summary folding
 │   └── multimodal/
 │       └── vision.py             # Image-to-text context via vision LLM
-├── ui/
-│   ├── app.py                    # Streamlit entry point + sidebar settings
-│   ├── state.py                  # Centralized session state defaults
-│   ├── dashboard.py              # Upload, profile, target, category checklists, AutoML
-│   ├── chat.py                   # AI Co-Pilot tab (LangGraph + HITL UI)
-│   └── render.py                 # Result renderers (tables, charts, heatmaps, boxplots)
+├── api/
+│   ├── main.py                   # FastAPI app factory (create_app); serves web/dist when built
+│   ├── routes/                   # Sessions, dataset, target, processes/runs (SSE), context, chat (SSE)
+│   ├── sessions.py               # Per-session store and on-disk state
+│   ├── llm.py                    # LLM factory injection and per-session agent graph cache
+│   ├── encoding.py               # Strict-JSON encoding for responses and SSE events
+│   ├── profile.py                # Dataset profile response and optimization hints
+│   ├── schemas.py                # Pydantic request/response models
+│   ├── streaming.py              # Maps LangGraph chat runs onto chat SSE events
+│   └── sample_data/              # Bundled sample dataset ("Try a sample dataset")
+├── scripts/                      # Dev helpers (sample dataset generator, web test fixtures)
+├── web/
+│   ├── src/                      # React + TypeScript UI (pages, components, charts, stores)
+│   ├── e2e/smoke.spec.ts         # Playwright end-to-end smoke test
+│   └── playwright.config.ts      # Starts the API (fake LLM) and Vite for e2e
 ├── tests/
 │   ├── conftest.py               # Shared fixtures (sample CSV, DCO, mocks)
-│   └── test_all.py               # Comprehensive test suite (14 test classes)
+│   ├── test_all.py               # Core test suite
+│   └── api/                      # FastAPI endpoint tests (incl. SSE)
 ├── requirements.txt
 ├── .env.example
 └── .gitignore
@@ -111,7 +127,8 @@ EDA Agent/
 ### Prerequisites
 
 - Python 3.10+
-- A [Groq API key](https://console.groq.com/keys) (free tier available)
+- Node.js 20+ (for the web UI)
+- A [Groq API key](https://console.groq.com/keys) (free tier available), or set `EDA_FAKE_LLM=1` for a demo without an API key
 
 ### Installation
 
@@ -127,8 +144,11 @@ venv\Scripts\activate
 # macOS/Linux:
 source venv/bin/activate
 
-# Install dependencies
+# Install Python dependencies
 pip install -r requirements.txt
+
+# Install web UI dependencies
+cd web && npm install
 ```
 
 ### Configuration
@@ -139,37 +159,89 @@ cp .env.example .env
 # Edit .env and set: GROQ_API_KEY=your_key_here
 ```
 
+**Demo without an API key:** set `EDA_FAKE_LLM=1` (in `.env` or the shell) to replace the Groq models with a scripted offline model. Chat answers are canned, but the full flow works: tool calls, the Agent feed, and approvals.
+
+**Tracing (optional):** set `TRACCIA_API_KEY` (and `TRACCIA_ENDPOINT` if not the default `http://localhost:8000/v2/traces`). The API listens on 8001 so a trace service on 8000 is left alone.
+
 All tunable parameters (sample size, token budget, model IDs, sandbox limits, etc.) live in [`src/config.py`](src/config.py) — a single-file edit instead of grepping the codebase.
 
 ## Usage
 
 ### Running the App
 
+Development (Vite on 5173 with hot reload, API on 8001). Activate the virtual environment first so `python` resolves to it:
+
 ```bash
-streamlit run ui/app.py
+# Windows:
+venv\Scripts\activate
+# macOS/Linux:
+source venv/bin/activate
+
+cd web
+npm run dev
 ```
+
+Then open <http://localhost:5173>. `npm run dev` starts both the API (`python -m uvicorn --factory api.main:create_app --reload --port 8001`) and the Vite dev server, which proxies `/api` to it.
+
+Built mode (a single server serves the compiled UI):
+
+```bash
+cd web && npm run build && cd ..
+python -m uvicorn --factory api.main:create_app --port 8001
+```
+
+Then open <http://localhost:8001>.
 
 ### Workflow
 
-1. **Upload** a CSV or Parquet file via the sidebar
-2. **Data Profile** tab shows schema, statistics, flags, and optimization hints
-3. **Target Analysis** tab — select and confirm a target variable; run health audit
-4. **EDA / Visualizations / Cleaning** tabs — check processes from the registry, run in parallel
-5. **AutoML** tab — train baseline models and compare on a leaderboard
-6. **AI Co-Pilot** tab — ask analytical questions in natural language
+1. **Load a dataset** — drop a CSV, TSV, Parquet or JSON file on the start screen, or click *Try a sample dataset*. *Replace dataset* swaps it later; *New session* starts over.
+2. **Overview** tab — row/column counts, data-quality flags, a 10-row preview, and the column dictionary (types, null counts, summary statistics, optimization hints). Add domain context here: upload a data dictionary (`.txt`/`.md`), upload a chart or diagram image, or run the context-lookup processes.
+3. **Target** tab — pick from the ranked candidates (or any column), confirm it, review the class balance and target health audit, and run the target analyses.
+4. **Analyses** tab — tick processes under *Statistics*, *Visuals* and *Cleaning and features*, then *Run selected*; they run in parallel and each result card appears as it finishes.
+5. **AutoML** tab — train baseline models; shows the leaderboard and feature importance.
+6. **Chat pane** (always visible on the left) — ask analytical questions in natural language. Tool calls the agent makes appear as chips under its answer and as cards in the **Agent feed** tab.
 
-### Sidebar Settings
+### Settings
+
+The gear icon in the top bar opens a popover with two per-session switches:
 
 | Setting | Description |
 |---------|-------------|
-| **Sandbox** | Allow the agent to write and execute Python code in a subprocess-isolated sandbox |
-| **HITL** | Require user approval before each tool call (approve/reject with full visibility) |
+| **Run generated code (sandboxed)** | Allow the agent to write and execute Python code in a subprocess-isolated sandbox |
+| **Approve each tool call** | Human-in-the-loop: the chat pauses before each tool call and shows Approve / Reject buttons with the pending call visible |
 
 ## Running Tests
 
 ```bash
+# Python (from the repo root, venv activated)
 python -m pytest tests/ -v
+
+# Web unit tests
+cd web && npm test
+
+# End-to-end smoke test (starts the API with EDA_FAKE_LLM=1 and Vite itself)
+cd web && npx playwright install chromium   # first time only
+npm run e2e
 ```
+
+## Benchmarks
+
+`python benchmarks/run_benchmarks.py` runs the suites that need no LLM and writes [`results.json`](results.json). The 30 benchmark datasets are generated with known, planted properties, so every check has ground truth.
+
+| Metric | Result | What it checks |
+|---|---|---|
+| 1. Task completion | 289/289 | Profiler flags, target detection, health audit, feature/model suggestions, cleaning plans |
+| 2. Finding precision/recall | 19/19 | Issues planted in the datasets (nulls, leakage, imbalance, outliers, IDs) are found |
+| 5. Sandbox safety | 59/60 | 60 attacks in 10 classes: filesystem, network, subprocess, dunder escapes, dynamic exec, obfuscation, import smuggling, library I/O, environment, resource exhaustion |
+| 6. Tool accuracy | 46/46 | Profiler stats and `run_sql` answers match an independent pandas oracle on the full file; 10 SQL lockdown attacks (COPY, ATTACH, other files, HTTP, extensions) are rejected |
+
+The one open sandbox case is a memory bomb on Windows, which has no `setrlimit`; on Linux the kernel limit stops it.
+
+LLM-backed metrics (`--include-llm`, spends API calls) were last run on 2026-09-01: agent efficiency 13/13, end-to-end task completion 3/6. The scalability stub (`--include-scalability`) passed 3/4; the 10 GB case failed.
+
+## Accuracy eval
+
+`python -m evals.run_eval` asks the real agent (Groq, spends tokens) ten questions about the sample dataset and checks each answer against ground truth computed with DuckDB on the full file. The agent's `run_sql` tool answers from every row, not the sample.
 
 ## Tech Stack
 
@@ -177,11 +249,12 @@ python -m pytest tests/ -v
 |-----------|-----------|
 | Profiling | DuckDB (out-of-core, single-pass SQL) |
 | Agent Framework | LangGraph + LangChain |
-| LLM Provider | Groq (Llama 3.x models) |
-| UI | Streamlit |
+| LLM Provider | Groq (gpt-oss-120b / gpt-oss-20b; Llama 4 Scout for vision) |
+| UI | React + Vite (TypeScript, Tailwind, shadcn/ui, Vega-Lite charts) |
+| API | FastAPI + SSE (uvicorn) |
 | ML | scikit-learn |
 | Data | pandas, pyarrow, numpy |
-| Charts | Altair, Matplotlib |
+| Charts | Vega-Lite (web) |
 | State Persistence | SQLite (via langgraph-checkpoint-sqlite) |
 
 ## Design Principles

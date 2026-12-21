@@ -13,6 +13,7 @@ to what the user actually wants, not to what the agent guesses they want.
 from dataclasses import dataclass
 from typing import Callable, Any, Optional
 from enum import Enum
+from traccia import observe
 
 
 class ProcessCost(Enum):
@@ -52,8 +53,16 @@ REGISTRY = ProcessRegistry()
 
 
 def process(name: str, description: str, cost: ProcessCost, requires_target: bool = False, category: str = "general"):
-    """Decorator: registers fn under `name` at import time."""
+    """Decorator: registers fn under `name` at import time. The registered
+    fn is wrapped in a Traccia tool span so every run is traced, whether the
+    agent or the dashboard scheduler triggered it. dco/llm_fn/search_fn are
+    skipped - they're large or unserializable, not useful span attributes."""
     def wrapper(fn):
-        REGISTRY.register(ProcessSpec(name, description, fn, cost, requires_target, category))
-        return fn
+        traced = observe(
+            name=name, as_type="tool",
+            attributes={"process.cost": cost.value, "process.category": category},
+            skip_args=["dco", "llm_fn", "search_fn", "_"],
+        )(fn)
+        REGISTRY.register(ProcessSpec(name, description, traced, cost, requires_target, category))
+        return traced
     return wrapper

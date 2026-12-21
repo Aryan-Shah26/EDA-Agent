@@ -12,6 +12,7 @@ dependency - swap in a different one without touching describe_image().
 """
 import base64
 from typing import Callable
+from traccia import observe
 
 from ..ingestion.data_context import DataContextObject
 
@@ -29,6 +30,7 @@ def encode_image_base64(image_path: str) -> str:
         return base64.b64encode(f.read()).decode("utf-8")
 
 
+@observe(skip_args=["vision_fn"])
 def describe_image(
     image_path: str,
     vision_fn: Callable[[str, str, str], str],

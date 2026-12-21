@@ -4,6 +4,8 @@ hardcoded a default (sample size, token budget, threshold, model ID) should
 import from here instead - this is what makes tuning the agent a one-file
 edit instead of a grep across the codebase.
 """
+import os
+import tempfile
 from dataclasses import dataclass, field
 
 
@@ -11,6 +13,7 @@ from dataclasses import dataclass, field
 class IngestionConfig:
     sample_size: int = 10000          # reservoir sample rows held in memory/parquet
     sample_dir: str = "/tmp/eda_agent_samples"
+    exact_distinct_max_rows: int = 1_000_000  # above this, distinct counts use HyperLogLog
 
 
 @dataclass
@@ -34,8 +37,8 @@ class MemoryConfig:
 @dataclass
 class SandboxConfig:
     max_cpu_seconds: int = 10
-    max_memory_mb: int = 512
-    timeout_seconds: int = 15
+    max_memory_mb: int = 1024  # pandas alone needs >50MB
+    timeout_seconds: int = 10
     max_self_correct_attempts: int = 2
 
 
@@ -43,9 +46,9 @@ class SandboxConfig:
 class LLMConfig:
     # [Unverified] model IDs - check console.groq.com/docs/models before relying on these.
     models: dict = field(default_factory=lambda: {
-        "fast": "llama-3.1-8b-instant",
-        "reasoning": "llama-3.3-70b-versatile",
-        "vision": "llama-3.2-90b-vision-preview",
+        "fast": "openai/gpt-oss-20b",
+        "reasoning": "openai/gpt-oss-120b",
+        "vision": "qwen/qwen3.8-27b",  # gpt-oss is text-only; verified to accept images on Groq
     })
 
 
@@ -59,6 +62,13 @@ class FeatureModelConfig:
 
 
 @dataclass
+class ApiConfig:
+    max_upload_mb: int = 1024         # reject dataset uploads larger than this
+    session_root: str = field(        # per-session upload/sample dirs live under here
+        default_factory=lambda: os.path.join(tempfile.gettempdir(), "eda_agent_sessions"))
+
+
+@dataclass
 class Config:
     ingestion: IngestionConfig = field(default_factory=IngestionConfig)
     data_context: DataContextConfig = field(default_factory=DataContextConfig)
@@ -67,6 +77,7 @@ class Config:
     sandbox: SandboxConfig = field(default_factory=SandboxConfig)
     llm: LLMConfig = field(default_factory=LLMConfig)
     feature_model: FeatureModelConfig = field(default_factory=FeatureModelConfig)
+    api: ApiConfig = field(default_factory=ApiConfig)
 
 
 # Module-level singleton - import `CONFIG` directly rather than instantiating Config()

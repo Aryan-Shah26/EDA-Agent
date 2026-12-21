@@ -17,7 +17,10 @@ import ast
 import json
 import os
 
+import shutil
 import subprocess
+import tempfile
+from traccia import observe
 import sys
 import uuid
 
@@ -32,6 +35,7 @@ ALLOWED_IMPORTS = {"pandas", "numpy", "math", "statistics", "json", "datetime", 
 BANNED_CALLS = {
     "eval", "exec", "compile", "__import__", "open", "input",
     "vars", "globals", "locals", "getattr", "setattr", "delattr",
+    "breakpoint",
 }
 
 # Static, non-user-controlled. User code is read from a separate file at
@@ -39,9 +43,26 @@ BANNED_CALLS = {
 # no template-injection/escaping surface between this script and the code
 # it's about to run.
 RUNNER_SCRIPT = '''
-import os, json, traceback
+import os, json, traceback, threading, time
 import pandas as pd
 import numpy as np
+
+max_mem_mb = int(os.environ.get("SANDBOX_MAX_MEM_MB", 512))
+
+def watchdog():
+    import psutil
+    p = psutil.Process()
+    while True:
+        try:
+            if p.memory_info().rss > max_mem_mb * 1024 * 1024:
+                os._exit(1)
+        except Exception:
+            pass
+        time.sleep(0.05)
+
+import psutil  # imported before the audit hook goes on
+if os.name != "posix":  # POSIX gets RLIMIT_AS; psutil there reads /proc, which the hook denies
+    threading.Thread(target=watchdog, daemon=True).start()
 
 sample_path = os.environ["SANDBOX_SAMPLE_PATH"]
 output_path = os.environ["SANDBOX_OUTPUT_PATH"]
@@ -51,6 +72,29 @@ with open(code_path) as f:
     user_code = f.read()
 
 df = pd.read_parquet(sample_path)
+out = open(output_path, "w")  # opened before the hook: the only file this process may write
+
+# Runtime layer: audit hooks see what pandas/numpy do internally (read_csv, to_csv,
+# read_pickle, sockets), which the AST check cannot. Installed hooks cannot be removed.
+import sys
+sys.dont_write_bytecode = True
+_PY_ROOTS = tuple({os.path.realpath(p) + os.sep for p in (sys.prefix, sys.base_prefix, sys.exec_prefix)})
+_DENY_PREFIXES = ("socket.", "subprocess.", "os.", "shutil.", "ctypes.", "urllib.", "http.",
+                  "pickle.", "winreg.", "sqlite3.", "glob.", "pathlib.")
+
+def _audit(event, args):
+    if event == "open":
+        path, mode, flags = args
+        if isinstance(path, int):
+            return  # an already-open descriptor
+        writing = any(c in (mode or "") for c in "wax+") or (mode is None and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT))
+        real = os.path.realpath(os.fsdecode(path))
+        if writing or not real.startswith(_PY_ROOTS):  # read-only, inside the Python install (lazy imports)
+            raise PermissionError(f"sandbox: file access denied: {path}")
+    elif event.startswith(_DENY_PREFIXES):
+        raise PermissionError(f"sandbox: operation denied: {event}")
+
+sys.addaudithook(_audit)
 
 # Safe import wrapper: only allows the same modules the AST validator permits
 _REAL_IMPORT = __builtins__.__import__ if hasattr(__builtins__, "__import__") else __import__
@@ -66,7 +110,8 @@ safe_builtins = {
     "tuple": tuple, "sum": sum, "min": min, "max": max, "sorted": sorted,
     "enumerate": enumerate, "zip": zip, "map": map, "filter": filter,
     "abs": abs, "round": round, "int": int, "float": float, "str": str,
-    "bool": bool, "print": print, "isinstance": isinstance,
+    "bool": bool, "print": print, "isinstance": isinstance, "type": type,
+    "hasattr": hasattr,
     "Exception": Exception, "ValueError": ValueError, "TypeError": TypeError, "KeyError": KeyError,
     "__import__": _safe_import,
 }
@@ -83,11 +128,11 @@ try:
     elif hasattr(result, "to_dict"):
         result = result.to_dict()
         
-    with open(output_path, "w") as f:
-        json.dump({"success": True, "result": result}, f, default=str)
+    json.dump({"success": True, "result": result}, out, default=str)
 except Exception as e:
-    with open(output_path, "w") as f:
-        json.dump({"success": False, "error": f"{type(e).__name__}: {e}", "traceback": traceback.format_exc()}, f)
+    json.dump({"success": False, "error": f"{type(e).__name__}: {e}", "traceback": traceback.format_exc()}, out)
+finally:
+    out.close()
 '''
 
 
@@ -116,9 +161,16 @@ def validate_code(code: str) -> list[str]:
             root = (node.module or "").split(".")[0]
             if root not in ALLOWED_IMPORTS:
                 violations.append(f"disallowed import: {node.module}")
+            # Block wildcard imports regardless of module — they can import
+            # names that shadow safe_builtins or leak privileged objects.
+            if any(alias.name == "*" for alias in node.names):
+                violations.append(f"wildcard import not allowed: from {node.module} import *")
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             if node.func.id in BANNED_CALLS:
                 violations.append(f"disallowed call: {node.func.id}()")
+        elif isinstance(node, ast.Name):
+            if node.id == "__builtins__":
+                violations.append("disallowed dunder attribute access: __builtins__")
         elif isinstance(node, ast.Attribute):
             if node.attr.startswith("__") and node.attr.endswith("__"):
                 violations.append(f"disallowed dunder attribute access: .{node.attr}")
@@ -138,6 +190,7 @@ def _limit_resources():
     resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
 
 
+@observe(skip_args=["dco"])
 def run_sandboxed(code: str, dco, scratch_dir: str = None) -> dict:
     """
     Validates `code`; only if it passes does a subprocess get spawned at
@@ -176,12 +229,15 @@ def run_sandboxed(code: str, dco, scratch_dir: str = None) -> dict:
         "SANDBOX_SAMPLE_PATH": dco.reservoir_sample_path,
         "SANDBOX_OUTPUT_PATH": output_path,
         "SANDBOX_CODE_PATH": code_path,
+        "SANDBOX_MAX_MEM_MB": str(CONFIG.sandbox.max_memory_mb),
     }
 
+    work_dir = tempfile.mkdtemp(prefix="sandbox_")
     try:
         proc = subprocess.run(
             [sys.executable, runner_path],
             env=env,
+            cwd=work_dir,  # empty throwaway dir: relative paths land nowhere useful
             timeout=CONFIG.sandbox.timeout_seconds,
             preexec_fn=_limit_resources if os.name == "posix" else None,
             capture_output=True, text=True,
@@ -190,13 +246,17 @@ def run_sandboxed(code: str, dco, scratch_dir: str = None) -> dict:
         return {"success": False, "violations": [], "result": None,
                 "error": f"execution exceeded {CONFIG.sandbox.timeout_seconds}s timeout"}
     finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
         for p in (code_path, runner_path):
             try:
                 os.remove(p)
             except OSError:
                 pass
 
-    if not os.path.exists(output_path):
+    # The runner creates the file up front, so a killed run leaves it empty rather than missing
+    if not os.path.exists(output_path) or os.path.getsize(output_path) == 0:
+        if os.path.exists(output_path):
+            os.remove(output_path)
         stderr_tail = (proc.stderr or "").strip()[-2000:]
         return {"success": False, "violations": [], "result": None,
                 "error": stderr_tail or "sandboxed process produced no output (likely killed by a resource limit)"}
@@ -215,11 +275,13 @@ def run_sandboxed(code: str, dco, scratch_dir: str = None) -> dict:
     payload.setdefault("violations", [])
     return payload
 
+@observe(skip_args=["dco", "fix_fn"])
 def run_with_self_correction(code: str, dco, fix_fn, max_attempts: int = None) -> dict:
     """
     Runs `code` sandboxed; on failure, calls fix_fn(code, feedback) ->
     corrected code and retries, up to max_attempts (CONFIG.sandbox default)
-    before surfacing the last failure as-is. fix_fn is injected, not
+    before surfacing the last failure as-is. The returned payload's "code" is
+    the final variant that ran. fix_fn is injected, not
     imported - same provider-agnostic pattern as context_lookup.py - so
     this module has no dependency on which LLM does the fixing.
     """
@@ -231,6 +293,7 @@ def run_with_self_correction(code: str, dco, fix_fn, max_attempts: int = None) -
         result = run_sandboxed(current_code, dco)
         if result["success"] or attempt == max_attempts:
             result["attempts"] = attempt + 1
+            result["code"] = current_code  # the code that produced this result
             return result
         feedback = result.get("error") or "; ".join(result.get("violations", []))
         current_code = fix_fn(current_code, feedback)

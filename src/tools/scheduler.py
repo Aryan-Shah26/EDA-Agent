@@ -23,7 +23,7 @@ def run_selected(process_names: list[str], **kwargs):
     Run each named process from REGISTRY concurrently with the same kwargs
     (typically dco=, llm_fn=, search_fn=). Yields (name, result) as each
     finishes - completion order, not submission order - so a caller (e.g.
-    the Streamlit dashboard) can render each result the instant it's ready
+    the web UI) can render each result the instant it's ready
     instead of waiting for the slowest process in the batch. A process that
     raises yields (name, exception) instead of crashing the whole batch.
     """

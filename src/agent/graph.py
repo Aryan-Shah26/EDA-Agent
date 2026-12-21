@@ -21,6 +21,7 @@ from langgraph.types import interrupt, Command
 from langchain_core.messages import SystemMessage, ToolMessage
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.tools import StructuredTool
+from traccia import observe
 
 from ..ingestion.data_context import DataContextObject
 
@@ -36,7 +37,10 @@ profile of it below.
 
 {data_context}
 
-You write Python code to answer user questions about a pandas DataFrame named `df`.
+Every number you state must come from a tool result in this conversation. If a tool fails \
+or returns nothing useful, say so and fix the call or ask the user - never estimate, invent or \
+"simulate" values. When a SQL tool is available, use it for counts, rates and group-bys: it \
+runs on every row, and the table is named `t`. Write plain Markdown; the UI does not render LaTeX.
 """
 
 
@@ -63,6 +67,7 @@ def build_graph(
 
     llm_with_tools = llm.bind_tools(tools) if tools else llm
 
+    @observe(name="agent_node", skip_args=["state"])
     def agent_node(state: AgentState):
         """Builds the system prompt fresh from the current DataContextObject (captures any updates from prior tool calls), then invokes the LLM."""
         dco: DataContextObject = state["dco"]
@@ -106,7 +111,9 @@ def build_graph(
     graph.add_edge(START, "agent")
 
     if tools:
-        graph.add_node("tools", ToolNode(tools))
+        # A raising tool becomes an error ToolMessage instead of aborting the run, so the
+        # checkpointed history never keeps a tool call without an answer.
+        graph.add_node("tools", ToolNode(tools, handle_tool_errors=True))
         if enable_hitl:
             graph.add_node("human_approval", human_approval_node)
             graph.add_conditional_edges(
