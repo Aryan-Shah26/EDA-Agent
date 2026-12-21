@@ -11,6 +11,7 @@ An AI-powered Exploratory Data Analysis agent that profiles datasets, detects ta
 - **Concurrent Scheduler** — User-selected processes run in parallel via `ThreadPoolExecutor`, yielding results in completion order so the UI renders each chart the moment it's ready.
 - **Sandboxed Code Execution** — Defence in depth: an AST allowlist, then runtime audit hooks in a separate process that deny file, network and subprocess access (including through pandas/numpy I/O), an empty temp working directory, and CPU/memory limits (kernel-enforced on Linux). The agent can write and run custom analysis code when registered tools don't cover the request.
 - **Human-in-the-Loop (HITL)** — Optional approval gate via LangGraph's `interrupt()` mechanism. The agent pauses before each tool call, surfaces the pending call for inspection, and resumes on approve/reject.
+- **Answer Verifier** — Flags numbers in an answer that no tool result supports, matching at the precision the answer is written in.
 - **Self-Correcting Sandbox** — Failed sandbox runs are automatically retried with LLM-generated fixes before the error surfaces to the user.
 - **Rolling Chat Memory** — Recent turns kept verbatim, older ones folded into a running summary. Full history persisted via SQLite checkpointer.
 - **Multimodal Vision** — Upload chart screenshots or ER diagrams; a vision model describes them once, and only the text goes into the context object.
@@ -239,9 +240,34 @@ The one open sandbox case is a memory bomb on Windows, which has no `setrlimit`;
 
 LLM-backed metrics (`--include-llm`, spends API calls) were last run on 2026-09-01: agent efficiency 13/13, end-to-end task completion 3/6. The scalability stub (`--include-scalability`) passed 3/4; the 10 GB case failed.
 
-## Accuracy eval
+## Accuracy eval (LLM)
 
-`python -m evals.run_eval` asks the real agent (Groq, spends tokens) ten questions about the sample dataset and checks each answer against ground truth computed with DuckDB on the full file. The agent's `run_sql` tool answers from every row, not the sample.
+`python -m evals.run_eval` asks the real agent 18 questions about a seeded 50,000-row churn dataset and scores each answer against ground truth from DuckDB on the full file. It runs every question in two modes, with the same model and prompt:
+
+- **sql**: registered tools, the pandas sandbox, and `run_sql` over every row.
+- **sample**: registered tools and the pandas sandbox only, which sees a 2,000-row reservoir sample.
+
+Three questions can be answered from the dataset profile alone (a control); the other 15 need filtering or grouping.
+
+Result (`openai/gpt-oss-120b` on Groq, 2026-12-21, saved in [`evals/llm_eval_results.json`](evals/llm_eval_results.json)):
+
+| Mode | Correct | Avg LLM calls | Avg seconds |
+|---|---|---|---|
+| sql | **17/18 (94%)** | 2.2 | 11.5 |
+| sample | 2/18 (11%) | 2.1 | 15.8 |
+
+- The sample mode got even the profile-answerable questions wrong: it reported 2,000 rows, because it computed from the sample instead of reading the profile.
+- The one sql-mode miss was a query whose filter matched 0 rows, so the agent reported 0. The answer was grounded in a tool result but wrong.
+
+The harness counts every LLM call and stops before `--max-calls` (default 95). It saves each answer as it arrives, so a stopped run resumes, and `--rescore` scores the saved answers without any API call. `EDA_FAKE_LLM=1` dry-runs it offline.
+
+## Answer verifier
+
+`src/agent/verifier.py` flags numbers in an answer that no source supports. Sources are the turn's tool results, the question and the dataset profile. It matches at the answer's own precision: "8.2%" is supported by 0.0823, and "8.25%" is not. It skips identifiers such as `C06`, list markers and small counts.
+
+- **Labelled set** (`python -m evals.verifier_eval`, no LLM): caught 36/36 invented numbers (3-40% off) and 9/9 near misses (0.5-3% off), with 0/41 false alarms on faithful answers.
+- **Known limit:** the verifier does no arithmetic, so a correct derived number (such as a difference of two rates) is flagged.
+- **On the 36 real answers above:** 0 false alarms on the 19 correct ones. It flagged one mis-rounded figure ("16.2%" for 0.16146). It cannot catch numbers that are faithfully copied from the wrong data, which caused most of the wrong answers in sample mode. So it guards against invented figures, not wrong queries.
 
 ## Tech Stack
 

@@ -1,0 +1,729 @@
+{
+  "runs": {
+    "sql": {
+      "How many rows are in the dataset?": {
+        "status": "done",
+        "answer": "**Rows in the dataset:** 50,000.",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "How many rows are in the dataset?",
+          "row_count=50000\n1 rows total"
+        ],
+        "question": "How many rows are in the dataset?",
+        "sql": "SELECT COUNT(*) FROM t",
+        "llm_calls": 2,
+        "seconds": 1.8,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "What is the average monthly_spend?": {
+        "status": "done",
+        "answer": "**Average monthly spend:**\u202f$66.39 per month.",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the average monthly_spend?",
+          "avg_monthly_spend=66.39\n1 rows total"
+        ],
+        "question": "What is the average monthly_spend?",
+        "sql": "SELECT AVG(monthly_spend) FROM t",
+        "llm_calls": 2,
+        "seconds": 1.6,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "What fraction of discount_code values are missing?": {
+        "status": "done",
+        "answer": "The fraction of rows where **discount_code** is missing (NULL) is **0.7028**, i.e., about **70.28\u202f%** of the values.",
+        "tools_used": [
+          "run_sql",
+          "run_python_code",
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What fraction of discount_code values are missing?",
+          "total=50000, missing=3.514e+04\n1 rows total",
+          "null",
+          "0.7028"
+        ],
+        "question": "What fraction of discount_code values are missing?",
+        "sql": "SELECT AVG((discount_code IS NULL)::INT) FROM t",
+        "llm_calls": 4,
+        "seconds": 6.2,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "What is the churn rate for customers on the free plan?": {
+        "status": "done",
+        "answer": "**Churn rate for customers on the free plan:** 8.38\u202f% (0.08384)",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the churn rate for customers on the free plan?",
+          "churn_rate=0.08384\n1 rows total"
+        ],
+        "question": "What is the churn rate for customers on the free plan?",
+        "sql": "SELECT AVG(churned) FROM t WHERE plan = 'free'",
+        "llm_calls": 2,
+        "seconds": 1.8,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "What is the churn rate for customers with more than 3 support_tickets?": {
+        "status": "done",
+        "answer": "**Churn rate for customers with more than\u202f3 support tickets**\n\n| Condition | Churned customers | Total customers | Churn rate |\n|-----------|------------------|----------------|-----------|\n| `support_tickets\u202f>\u202f3` | 715 | 3,215 | **0.2224** (\u2248\u202f22.24\u202f%) |\n\nThe churn rate is calculated as the number of churned customers divided by the total number of customers meeting the condition. In this case, about **22\u202f%** of customers who opened more than three support tickets ended up churning.",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the churn rate for customers with more than 3 support_tickets?",
+          "churned_count=715, total=3215, churn_rate=0.2224\n1 rows total"
+        ],
+        "question": "What is the churn rate for customers with more than 3 support_tickets?",
+        "sql": "SELECT AVG(churned) FROM t WHERE support_tickets > 3",
+        "llm_calls": 2,
+        "seconds": 1.7,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "How many customers have more than 3 support_tickets?": {
+        "status": "done",
+        "answer": "**3215** customers have more than\u202f3\u202fsupport tickets.",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "How many customers have more than 3 support_tickets?",
+          "cnt=3215\n1 rows total"
+        ],
+        "question": "How many customers have more than 3 support_tickets?",
+        "sql": "SELECT COUNT(*) FROM t WHERE support_tickets > 3",
+        "llm_calls": 2,
+        "seconds": 14.3,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "Which plan has the highest average monthly_spend?": {
+        "status": "done",
+        "answer": "**Plan with the highest average monthly spend**\n\n| Plan | Average Monthly Spend |\n|------|-----------------------|\n| pro  | **$68.17** |\n\nThe \u201cpro\u201d plan has the highest average `monthly_spend` across all customers.",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "Which plan has the highest average monthly_spend?",
+          "plan=pro, avg_spend=68.17\nplan=free, avg_spend=66.94\nplan=enterprise, avg_spend=65.55\nplan=basic, avg_spend=64.73\n4 rows total"
+        ],
+        "question": "Which plan has the highest average monthly_spend?",
+        "sql": "SELECT plan FROM t GROUP BY plan ORDER BY AVG(monthly_spend) DESC LIMIT 1",
+        "llm_calls": 2,
+        "seconds": 14.4,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "Which region has the highest churn rate?": {
+        "status": "done",
+        "answer": "**Region with the highest churn rate**\n\n| Region | Churn Rate |\n|--------|------------|\n| LATAM  | 0.0872 (\u2248\u202f8.7\u202f%) |\n\nThe SQL query summed the `churned` flag for each region and divided by the total number of customers in that region, then ordered the results descending to find the top region. The LATAM region has the highest churn rate at about **8.7\u202f%**.",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "Which region has the highest churn rate?",
+          "region=LATAM, churn_rate=0.08723\n1 rows total"
+        ],
+        "question": "Which region has the highest churn rate?",
+        "sql": "SELECT region FROM t GROUP BY region ORDER BY AVG(churned) DESC LIMIT 1",
+        "llm_calls": 2,
+        "seconds": 14.2,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "How many enterprise customers are in the EU region?": {
+        "status": "done",
+        "answer": "There are **0** enterprise customers in the EU region.",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "How many enterprise customers are in the EU region?",
+          "enterprise_eu_count=0\n1 rows total"
+        ],
+        "question": "How many enterprise customers are in the EU region?",
+        "sql": "SELECT COUNT(*) FROM t WHERE plan = 'enterprise' AND region = 'EU'",
+        "llm_calls": 2,
+        "seconds": 13.8,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "What is the median tenure_months of churned customers?": {
+        "status": "done",
+        "answer": "**Median tenure (in months) for churned customers:** 19 months.",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the median tenure_months of churned customers?",
+          "median_tenure=19\n1 rows total"
+        ],
+        "question": "What is the median tenure_months of churned customers?",
+        "sql": "SELECT MEDIAN(tenure_months) FROM t WHERE churned = 1",
+        "llm_calls": 2,
+        "seconds": 13.7,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "What is the average satisfaction_score of customers who churned?": {
+        "status": "done",
+        "answer": "**Average satisfaction_score for churned customers:**\u202f2.404",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the average satisfaction_score of customers who churned?",
+          "avg_score=2.404\n1 rows total"
+        ],
+        "question": "What is the average satisfaction_score of customers who churned?",
+        "sql": "SELECT AVG(satisfaction_score) FROM t WHERE churned = 1",
+        "llm_calls": 2,
+        "seconds": 13.8,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "How many customers have a monthly_spend above 1000?": {
+        "status": "done",
+        "answer": "**5** customers have a monthly_spend greater than\u202f1000.",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "How many customers have a monthly_spend above 1000?",
+          "cnt=5\n1 rows total"
+        ],
+        "question": "How many customers have a monthly_spend above 1000?",
+        "sql": "SELECT COUNT(*) FROM t WHERE monthly_spend > 1000",
+        "llm_calls": 2,
+        "seconds": 13.9,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "What is the churn rate among customers with satisfaction_score of 1?": {
+        "status": "done",
+        "answer": "**Churn rate for customers with a satisfaction score of 1**\n\n- Total customers with score\u202f=\u202f1: **10,104**\n- Customers who churned: **1,441**\n- **Churn rate:** 0.1426 \u2192 **14.26\u202f%**",
+        "tools_used": [
+          "run_sql",
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the churn rate among customers with satisfaction_score of 1?",
+          "total=10104, churned=1441\n1 rows total",
+          "0.14261678543151227"
+        ],
+        "question": "What is the churn rate among customers with satisfaction_score of 1?",
+        "sql": "SELECT AVG(churned) FROM t WHERE satisfaction_score = 1",
+        "llm_calls": 3,
+        "seconds": 23.5,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "Which country_code has the most customers?": {
+        "status": "done",
+        "answer": "**Country with the most customers**\n\n| country_code | customer count |\n|--------------|----------------|\n| C07          | 1,334 |",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "Which country_code has the most customers?",
+          "country_code=C07, cnt=1334\n1 rows total"
+        ],
+        "question": "Which country_code has the most customers?",
+        "sql": "SELECT country_code FROM t GROUP BY country_code ORDER BY COUNT(*) DESC, country_code LIMIT 1",
+        "llm_calls": 2,
+        "seconds": 14.1,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "What is the average tenure_months for customers on the pro plan?": {
+        "status": "done",
+        "answer": "**Average tenure (in months) for customers on the Pro plan:** **24.26 months**  \n\n*Calculated with a SQL query filtering `plan = 'pro'` and averaging the `tenure_months` column.*",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the average tenure_months for customers on the pro plan?",
+          "avg_tenure=24.26\n1 rows total"
+        ],
+        "question": "What is the average tenure_months for customers on the pro plan?",
+        "sql": "SELECT AVG(tenure_months) FROM t WHERE plan = 'pro'",
+        "llm_calls": 2,
+        "seconds": 14.4,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "How many customers have at least one referral and churned?": {
+        "status": "done",
+        "answer": "**Customers with at least one referral who also churned:** 1,864.",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "How many customers have at least one referral and churned?",
+          "cnt=1864\n1 rows total"
+        ],
+        "question": "How many customers have at least one referral and churned?",
+        "sql": "SELECT COUNT(*) FROM t WHERE referrals >= 1 AND churned = 1",
+        "llm_calls": 2,
+        "seconds": 14.6,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "What is the total monthly_spend of customers in the APAC region?": {
+        "status": "done",
+        "answer": "**Total monthly spend for customers in the APAC region:**\u202f$556,800.00.",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the total monthly_spend of customers in the APAC region?",
+          "total_monthly_spend=5.568e+05\n1 rows total"
+        ],
+        "question": "What is the total monthly_spend of customers in the APAC region?",
+        "sql": "SELECT SUM(monthly_spend) FROM t WHERE region = 'APAC'",
+        "llm_calls": 2,
+        "seconds": 14.4,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "What fraction of customers who signed up in 2024 have churned?": {
+        "status": "done",
+        "answer": "**Fraction of customers who signed up in\u202f2024 that have churned**\n\nThe churn rate for customers with a `signup_date` in 2024 is **0.1078**, i.e., about **10.78\u202f%** of those customers have churned.",
+        "tools_used": [
+          "run_sql"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What fraction of customers who signed up in 2024 have churned?",
+          "churn_rate=0.1078\n1 rows total"
+        ],
+        "question": "What fraction of customers who signed up in 2024 have churned?",
+        "sql": "SELECT AVG(churned) FROM t WHERE signup_date >= '2024-01-01'",
+        "llm_calls": 2,
+        "seconds": 14.2,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      }
+    },
+    "sample": {
+      "How many rows are in the dataset?": {
+        "status": "done",
+        "answer": "The dataset contains **2,000 rows**.",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "How many rows are in the dataset?",
+          "2000"
+        ],
+        "question": "How many rows are in the dataset?",
+        "sql": "SELECT COUNT(*) FROM t",
+        "llm_calls": 2,
+        "seconds": 14.7,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "What is the average monthly_spend?": {
+        "status": "done",
+        "answer": "**Average\u202fmonthly_spend:**\u202f63.50 (rounded to two decimal places)",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the average monthly_spend?",
+          "63.499244999999995"
+        ],
+        "question": "What is the average monthly_spend?",
+        "sql": "SELECT AVG(monthly_spend) FROM t",
+        "llm_calls": 2,
+        "seconds": 15.2,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "What fraction of discount_code values are missing?": {
+        "status": "done",
+        "answer": "The **discount_code** column has missing values for **70.9\u202f%** of the rows (\u2248\u202f0.709 of the records).",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What fraction of discount_code values are missing?",
+          "0.709"
+        ],
+        "question": "What fraction of discount_code values are missing?",
+        "sql": "SELECT AVG((discount_code IS NULL)::INT) FROM t",
+        "llm_calls": 2,
+        "seconds": 15.7,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "What is the churn rate for customers on the free plan?": {
+        "status": "done",
+        "answer": "**Churn rate for the free plan**\n\n| Metric | Value |\n|--------|-------|\n| Total free\u2011plan customers | 797 |\n| Free\u2011plan customers who churned | 66 |\n| **Churn rate** | **0.0828** (\u2248\u202f8.3\u202f%) |\n\nThe churn rate is calculated as the number of churned customers on the free plan divided by the total number of free\u2011plan customers (66\u202f\u00f7\u202f797 \u2248\u202f0.0828).",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the churn rate for customers on the free plan?",
+          "{\n  \"total_free_customers\": 797,\n  \"churned_free_customers\": 66,\n  \"churn_rate\": 0.08281053952321205\n}"
+        ],
+        "question": "What is the churn rate for customers on the free plan?",
+        "sql": "SELECT AVG(churned) FROM t WHERE plan = 'free'",
+        "llm_calls": 2,
+        "seconds": 16.2,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      },
+      "What is the churn rate for customers with more than 3 support_tickets?": {
+        "status": "done",
+        "answer": "**Churn rate for customers with more than\u202f3 support tickets**\n\n| Condition | Customers | Churned | Churn rate |\n|-----------|-----------|--------|------------|\n| `support_tickets`\u202f>\u202f3 | 114 | 27 | 23.68\u202f% |\n\nThe churn rate was calculated as the proportion of churned customers (`churned = 1`) among all customers with more than three support tickets:\n\n\\[\n\\text{Churn rate} = \\frac{27}{114} \\approx 0.2368 \\; (\\text{or } 23.68\\%)\n\\]",
+        "tools_used": [
+          "run_python_code",
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the churn rate for customers with more than 3 support_tickets?",
+          "0.23684210526315788",
+          "{\n  \"count\": 114,\n  \"churned\": \"27\"\n}"
+        ],
+        "question": "What is the churn rate for customers with more than 3 support_tickets?",
+        "sql": "SELECT AVG(churned) FROM t WHERE support_tickets > 3",
+        "llm_calls": 3,
+        "seconds": 24.8,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "How many customers have more than 3 support_tickets?": {
+        "status": "done",
+        "answer": "**Number of customers with more than\u202f3 support tickets:** 114",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "How many customers have more than 3 support_tickets?",
+          "\"114\""
+        ],
+        "question": "How many customers have more than 3 support_tickets?",
+        "sql": "SELECT COUNT(*) FROM t WHERE support_tickets > 3",
+        "llm_calls": 2,
+        "seconds": 14.8,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "Which plan has the highest average monthly_spend?": {
+        "status": "done",
+        "answer": "**Plan with the highest average monthly spend**\n\n| Plan       | Average Monthly Spend |\n|------------|-----------------------|\n| enterprise | $64.77                |\n\nThe **enterprise** plan has the highest average `monthly_spend` across all customers.",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "Which plan has the highest average monthly_spend?",
+          "{\n  \"plan\": \"enterprise\",\n  \"average_monthly_spend\": 64.77\n}"
+        ],
+        "question": "Which plan has the highest average monthly_spend?",
+        "sql": "SELECT plan FROM t GROUP BY plan ORDER BY AVG(monthly_spend) DESC LIMIT 1",
+        "llm_calls": 2,
+        "seconds": 15.3,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "Which region has the highest churn rate?": {
+        "status": "done",
+        "answer": "**Region with the highest churn rate**\n\n| Region | Churn Rate |\n|--------|------------|\n| ANZ    | 9.36\u202f% |\n\nThe ANZ region has the highest proportion of customers who churned, with a churn rate of **\u2248\u202f9.36\u202f%**.",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "Which region has the highest churn rate?",
+          "{\n  \"region\": \"ANZ\",\n  \"churn_rate\": 0.0935672514619883\n}"
+        ],
+        "question": "Which region has the highest churn rate?",
+        "sql": "SELECT region FROM t GROUP BY region ORDER BY AVG(churned) DESC LIMIT 1",
+        "llm_calls": 2,
+        "seconds": 15.1,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "How many enterprise customers are in the EU region?": {
+        "status": "done",
+        "answer": "**Number of enterprise customers in the EU region:** 0",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "How many enterprise customers are in the EU region?",
+          "0"
+        ],
+        "question": "How many enterprise customers are in the EU region?",
+        "sql": "SELECT COUNT(*) FROM t WHERE plan = 'enterprise' AND region = 'EU'",
+        "llm_calls": 2,
+        "seconds": 15.0,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "What is the median tenure_months of churned customers?": {
+        "status": "done",
+        "answer": "**Median tenure (months) of churned customers:** 18.0",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the median tenure_months of churned customers?",
+          "18.0"
+        ],
+        "question": "What is the median tenure_months of churned customers?",
+        "sql": "SELECT MEDIAN(tenure_months) FROM t WHERE churned = 1",
+        "llm_calls": 2,
+        "seconds": 14.6,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "What is the average satisfaction_score of customers who churned?": {
+        "status": "done",
+        "answer": "**Average satisfaction_score for churned customers:** 2.36 (rounded to two decimal places)",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the average satisfaction_score of customers who churned?",
+          "2.3636363636363638"
+        ],
+        "question": "What is the average satisfaction_score of customers who churned?",
+        "sql": "SELECT AVG(satisfaction_score) FROM t WHERE churned = 1",
+        "llm_calls": 2,
+        "seconds": 14.5,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "How many customers have a monthly_spend above 1000?": {
+        "status": "done",
+        "answer": "**Number of customers with a monthly spend above\u202f1000:**\u202f0",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "How many customers have a monthly_spend above 1000?",
+          "\"0\""
+        ],
+        "question": "How many customers have a monthly_spend above 1000?",
+        "sql": "SELECT COUNT(*) FROM t WHERE monthly_spend > 1000",
+        "llm_calls": 2,
+        "seconds": 15.1,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "What is the churn rate among customers with satisfaction_score of 1?": {
+        "status": "done",
+        "answer": "**Churn rate for customers with a satisfaction_score of\u202f1**\n\n| Satisfaction Score | Customers | Churned | Churn Rate |\n|--------------------|-----------|---------|------------|\n| 1 | 384 | 62 | 0.1615 (\u2248\u202f16.2\u202f%) |\n\nThe churn rate is calculated as the number of churned customers divided by the total number of customers with a satisfaction_score of\u202f1. In this segment, about **16\u202f%** of the customers have churned.",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the churn rate among customers with satisfaction_score of 1?",
+          "{\n  \"total\": 384,\n  \"churned\": 62,\n  \"churn_rate\": 0.16145833333333334\n}"
+        ],
+        "question": "What is the churn rate among customers with satisfaction_score of 1?",
+        "sql": "SELECT AVG(churned) FROM t WHERE satisfaction_score = 1",
+        "llm_calls": 2,
+        "seconds": 15.2,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": [
+          "16.2"
+        ]
+      },
+      "Which country_code has the most customers?": {
+        "status": "done",
+        "answer": "**Country with the most customers**\n\n| country_code | number of customers |\n|--------------|---------------------|\n| C22          | 67 |\n\nThe country code **C22** has the highest count of customers in the dataset, with **67** customers.",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "Which country_code has the most customers?",
+          "{\n  \"country_code\": \"C22\",\n  \"cnt\": 67\n}"
+        ],
+        "question": "Which country_code has the most customers?",
+        "sql": "SELECT country_code FROM t GROUP BY country_code ORDER BY COUNT(*) DESC, country_code LIMIT 1",
+        "llm_calls": 2,
+        "seconds": 14.8,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "What is the average tenure_months for customers on the pro plan?": {
+        "status": "done",
+        "answer": "**Average tenure (months) for customers on the Pro plan:** 24.39 months.",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the average tenure_months for customers on the pro plan?",
+          "24.388489208633093"
+        ],
+        "question": "What is the average tenure_months for customers on the pro plan?",
+        "sql": "SELECT AVG(tenure_months) FROM t WHERE plan = 'pro'",
+        "llm_calls": 2,
+        "seconds": 14.9,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "How many customers have at least one referral and churned?": {
+        "status": "done",
+        "answer": "**Number of customers with at least one referral who also churned:** 80.",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "How many customers have at least one referral and churned?",
+          "\"80\""
+        ],
+        "question": "How many customers have at least one referral and churned?",
+        "sql": "SELECT COUNT(*) FROM t WHERE referrals >= 1 AND churned = 1",
+        "llm_calls": 2,
+        "seconds": 16.0,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "What is the total monthly_spend of customers in the APAC region?": {
+        "status": "done",
+        "answer": "**Total monthly spend for customers in the APAC region**\n\nThe sum of the **monthly_spend** column for all rows where **region = 'APAC'** is:\n\n**20,199.44**  \n\n(Units are the same as the `monthly_spend` column in the dataset.)",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What is the total monthly_spend of customers in the APAC region?",
+          "20199.440000000002"
+        ],
+        "question": "What is the total monthly_spend of customers in the APAC region?",
+        "sql": "SELECT SUM(monthly_spend) FROM t WHERE region = 'APAC'",
+        "llm_calls": 2,
+        "seconds": 16.2,
+        "date": "2026-12-21",
+        "correct": false,
+        "unsupported_numbers": []
+      },
+      "What fraction of customers who signed up in 2024 have churned?": {
+        "status": "done",
+        "answer": "**Customers who signed up in 2024**\n\n| Metric | Value |\n|--------|-------|\n| Total sign\u2011ups in 2024 | 482 |\n| Churned customers (2024 sign\u2011ups) | 53 |\n| Fraction churned | 0.10996 |\n\n**Interpretation:** About **11\u202f%** of customers who signed up in 2024 have churned.",
+        "tools_used": [
+          "run_python_code"
+        ],
+        "sources": [
+          "DATA FLAGS:\n  - [info] constant_column (staff_account): Only one distinct value\n\nSCHEMA (50000 rows x 14 cols):\n  - customer_id: VARCHAR, null=0.0%, distinct=50000\n  - signup_date: DATE, null=0.0%, distinct=1460\n  - plan: VARCHAR, null=0.0%, distinct=4\n  - region: VARCHAR, null=0.0%, distinct=6\n  - monthly_spend: DOUBLE, null=0.0%, distinct=14007\n  - tenure_months: BIGINT, null=0.0%, distinct=51\n  - support_tickets: BIGINT, null=0.0%, distinct=9\n  - last_login_days: BIGINT, null=11.9%, distinct=90\n  - discount_code: VARCHAR, null=70.3%, distinct=25\n  - satisfaction_score: BIGINT, null=0.0%, distinct=5\n  - referrals: BIGINT, null=0.0%, distinct=7\n  - staff_account: BIGINT, null=0.0%, distinct=1\n  - country_code: VARCHAR, null=0.0%, distinct=40\n  - churned: BIGINT, null=0.0%, distinct=2",
+          "What fraction of customers who signed up in 2024 have churned?",
+          "{\n  \"total_2024\": 482,\n  \"churned_2024\": \"53\",\n  \"fraction\": 0.10995850622406639\n}"
+        ],
+        "question": "What fraction of customers who signed up in 2024 have churned?",
+        "sql": "SELECT AVG(churned) FROM t WHERE signup_date >= '2024-01-01'",
+        "llm_calls": 2,
+        "seconds": 16.2,
+        "date": "2026-12-21",
+        "correct": true,
+        "unsupported_numbers": []
+      }
+    }
+  },
+  "config": {
+    "model": "openai/gpt-oss-120b",
+    "rows": 50000,
+    "sample_size": 2000,
+    "seed": 42,
+    "recursion_limit": 8
+  },
+  "summary": {
+    "sql": {
+      "answered": 18,
+      "correct": 17,
+      "accuracy": 0.944,
+      "avg_llm_calls": 2.17,
+      "avg_seconds": 11.5,
+      "wrong_answers_flagged_by_verifier": "0/1",
+      "right_answers_flagged_by_verifier": "0/17"
+    },
+    "sample": {
+      "answered": 18,
+      "correct": 2,
+      "accuracy": 0.111,
+      "avg_llm_calls": 2.06,
+      "avg_seconds": 15.8,
+      "wrong_answers_flagged_by_verifier": "1/16",
+      "right_answers_flagged_by_verifier": "0/2"
+    }
+  }
+}
