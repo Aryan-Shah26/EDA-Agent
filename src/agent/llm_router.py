@@ -41,4 +41,5 @@ def get_llm(task: str = "reasoning", **kwargs) -> ChatGroq | ScriptedChatModel:
     if task not in models:
         raise ValueError(f"Unknown task '{task}', expected one of {list(models)}")
     callbacks = tracing_callbacks() + list(kwargs.pop("callbacks", None) or [])
-    return ChatGroq(model=models[task], api_key=get_api_key(), callbacks=callbacks or None, **kwargs)
+    api_key = kwargs.pop("api_key", None) or get_api_key()  # a visitor's key, else the server's
+    return ChatGroq(model=models[task], api_key=api_key, callbacks=callbacks or None, **kwargs)

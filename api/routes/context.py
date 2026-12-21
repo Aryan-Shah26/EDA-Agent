@@ -47,7 +47,7 @@ def _extension(file: UploadFile, allowed: set[str]) -> tuple[str, str]:
 def upload_dictionary(request: Request, file: UploadFile, session: Session = Depends(get_session)) -> dict:
     _require_dataset(session)
     _extension(file, DICTIONARY_EXTENSIONS)
-    factory = request_llm_factory(request)
+    factory = request_llm_factory(request, session)
     if factory is None:
         raise HTTPException(422, NO_KEY)
 
@@ -75,7 +75,7 @@ def upload_dictionary(request: Request, file: UploadFile, session: Session = Dep
 def upload_image(request: Request, file: UploadFile, session: Session = Depends(get_session)) -> dict:
     _require_dataset(session)
     label, ext = _extension(file, set(IMAGE_MIME_TYPES))
-    factory = request_llm_factory(request)
+    factory = request_llm_factory(request, session)
     if factory is None:
         raise HTTPException(422, NO_KEY)
 

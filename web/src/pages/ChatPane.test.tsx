@@ -23,7 +23,7 @@ import { useSession } from "@/stores/session"
 
 const streamPostMock = vi.mocked(streamPost)
 
-const BANNER = "Chat needs a GROQ_API_KEY in your .env file. Set EDA_FAKE_LLM=1 to try a scripted demo."
+const BANNER = "Chat needs a Groq API key: add your own in Settings, or set GROQ_API_KEY on the server. EDA_FAKE_LLM=1 runs a scripted demo."
 
 const info = (name: string, cost: ProcessInfo["cost"], available: boolean): ProcessInfo => ({
   name,

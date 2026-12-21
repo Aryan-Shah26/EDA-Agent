@@ -41,7 +41,7 @@ from api.streaming import APPROVAL_PENDING, BUSY, error_message, pending_approva
 
 router = APIRouter(prefix="/api")
 
-NO_KEY = "Chat needs a GROQ_API_KEY in your .env file."
+NO_KEY = "Chat needs a Groq API key: add your own in Settings."
 NOTHING_PENDING = "No tool call is waiting for approval"
 CANCELLED = "Cancelled: the previous turn was interrupted"
 
@@ -55,7 +55,7 @@ def post_chat(body: ChatIn, request: Request, session: Session = Depends(get_ses
     try:
         if pending_approval(session) is not None:
             raise HTTPException(409, APPROVAL_PENDING)
-        events = _start_turn(session, body.message, request_llm_factory(request),
+        events = _start_turn(session, body.message, request_llm_factory(request, session),
                              request.app.state.checkpointer)
     except BaseException:
         session.chat_lock.release()
@@ -85,7 +85,7 @@ def post_approval(body: ApprovalIn, request: Request, session: Session = Depends
         if calls is None:
             raise HTTPException(409, NOTHING_PENDING)
         events = _primed_events(session, Command(resume=body.approved),
-                                request_llm_factory(request), request.app.state.checkpointer,
+                                request_llm_factory(request, session), request.app.state.checkpointer,
                                 resumed_calls=calls)
     except BaseException:
         session.chat_lock.release()

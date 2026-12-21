@@ -39,7 +39,7 @@ beforeEach(() => {
   sessionStorage.clear();
   useSession.setState(useSession.getInitialState(), true);
   mocked.listProcesses.mockResolvedValue([]);
-  mocked.getSettings.mockResolvedValue({ enable_sandbox: false, enable_hitl: false });
+  mocked.getSettings.mockResolvedValue({ enable_sandbox: false, enable_hitl: false, custom_groq_key: false });
 });
 
 describe("bootstrap", () => {
@@ -99,13 +99,13 @@ describe("bootstrap", () => {
 
   it("hydrates settings from the server so the switches match what it enforces", async () => {
     sessionStorage.setItem("eda.sid", "s-old");
-    mocked.getSettings.mockResolvedValue({ enable_sandbox: false, enable_hitl: true });
+    mocked.getSettings.mockResolvedValue({ enable_sandbox: false, enable_hitl: true, custom_groq_key: false });
     mocked.getDataset.mockRejectedValue(new ApiError(404, "No dataset loaded"));
 
     await useSession.getState().bootstrap();
 
     expect(mocked.getSettings).toHaveBeenCalledWith("s-old");
-    expect(useSession.getState().settings).toEqual({ enable_sandbox: false, enable_hitl: true });
+    expect(useSession.getState().settings).toEqual({ enable_sandbox: false, enable_hitl: true, custom_groq_key: false });
   });
 
   it("starts a new session when the settings read reports Session not found", async () => {
@@ -263,12 +263,12 @@ describe("newSession", () => {
 describe("updateSettings", () => {
   it("stores the settings the server echoes back", async () => {
     useSession.setState({ sid: "s1" });
-    mocked.updateSettings.mockResolvedValue({ enable_sandbox: true, enable_hitl: false });
+    mocked.updateSettings.mockResolvedValue({ enable_sandbox: true, enable_hitl: false, custom_groq_key: false });
 
     await useSession.getState().updateSettings({ enable_sandbox: true });
 
     expect(mocked.updateSettings).toHaveBeenCalledWith("s1", { enable_sandbox: true });
-    expect(useSession.getState().settings).toEqual({ enable_sandbox: true, enable_hitl: false });
+    expect(useSession.getState().settings).toEqual({ enable_sandbox: true, enable_hitl: false, custom_groq_key: false });
   });
 
   it("toasts and keeps the old settings on failure", async () => {

@@ -118,4 +118,4 @@ def test_context_needs_a_key_without_an_llm(post, tmp_path, sample_csv, monkeypa
         upload(c, sid, sample_csv)
         r = post(c, sid)
     assert r.status_code == 422
-    assert r.json() == {"error": "Needs a GROQ_API_KEY in your .env file"}
+    assert r.json() == {"error": "Needs a Groq API key: add your own in Settings"}

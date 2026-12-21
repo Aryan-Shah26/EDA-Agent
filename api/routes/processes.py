@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
 NO_SEARCH = "No search provider is configured"
-NO_KEY = "Needs a GROQ_API_KEY in your .env file"
+NO_KEY = "Needs a Groq API key: add your own in Settings"
 NO_TARGET = "Confirm a target first"
 
 
@@ -71,7 +71,7 @@ def start_run(body: RunIn, request: Request, session: Session = Depends(get_sess
     unknown = [n for n in names if n not in known]
     if unknown:
         raise HTTPException(422, f"Unknown process: {', '.join(unknown)}")
-    return EventSourceResponse(_run_events(session, names, request_llm_factory(request)))
+    return EventSourceResponse(_run_events(session, names, request_llm_factory(request, session)))
 
 
 def _run_events(session: Session, names: list[str], factory: LLMFactory | None) -> Iterator[dict]:

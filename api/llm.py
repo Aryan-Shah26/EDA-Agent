@@ -9,6 +9,7 @@ production falls back to `get_llm`. `llm_available` is the single check for
 sandbox, HITL) combination and caches it on the session.
 """
 import os
+import re
 from collections.abc import Callable
 
 from fastapi import Request
@@ -26,8 +27,22 @@ LLMFactory = Callable[[str], BaseChatModel]
 default_llm_factory: LLMFactory = get_llm
 
 
-def llm_available() -> bool:
-    return bool(os.getenv("GROQ_API_KEY")) or os.getenv("EDA_FAKE_LLM") == "1"
+def llm_available(session: Session | None = None) -> bool:
+    return (bool(session and session.groq_api_key) or bool(os.getenv("GROQ_API_KEY"))
+            or os.getenv("EDA_FAKE_LLM") == "1")
+
+
+GROQ_KEY_PATTERN = re.compile(r"gsk_[A-Za-z0-9]{20,100}")
+
+
+def verify_groq_key(api_key: str) -> bool:
+    """True if Groq accepts the key. Lists models: authenticated, but no inference and no cost."""
+    import groq
+    try:
+        groq.Groq(api_key=api_key, max_retries=0, timeout=10).models.list()
+    except groq.AuthenticationError:
+        return False
+    return True
 
 
 def make_llm_fn(factory: LLMFactory) -> Callable[[str], str]:
@@ -36,14 +51,18 @@ def make_llm_fn(factory: LLMFactory) -> Callable[[str], str]:
     return lambda prompt: model.invoke(prompt).content
 
 
-def request_llm_factory(request: Request) -> LLMFactory | None:
-    """The injected factory, else the Groq router when a key (or fake mode) exists.
+def request_llm_factory(request: Request, session: Session | None = None) -> LLMFactory | None:
+    """The injected factory, else the Groq router: with the session's own key when the
+    visitor gave one, otherwise the server's key (or fake mode).
 
     None means no LLM can be used; routes turn that into their own "needs a key" error.
     """
     explicit = request.app.state.llm_factory
     if explicit is not None:
         return explicit
+    if session is not None and session.groq_api_key and os.getenv("EDA_FAKE_LLM") != "1":
+        key = session.groq_api_key
+        return lambda task: default_llm_factory(task, api_key=key)
     return default_llm_factory if llm_available() else None
 
 
@@ -76,7 +95,7 @@ def get_session_graph(
     needs a new graph; sandbox and HITL change the tool list and graph shape.
     """
     settings = session.settings
-    key = (session.generation, settings.enable_sandbox, settings.enable_hitl)
+    key = (session.generation, settings.enable_sandbox, settings.enable_hitl, session.key_generation)
     if session.graph is not None and session.graph_key == key:
         return session.graph
     llm_fn = make_llm_fn(factory)

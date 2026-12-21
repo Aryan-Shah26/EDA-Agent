@@ -29,7 +29,7 @@ const SID_KEY = "eda.sid";
 const SESSION_GONE = "Session not found";
 const NO_DATASET = "No dataset loaded";
 const SERVER_RESTARTED = "The server restarted. Load a dataset to continue.";
-const DEFAULT_SETTINGS: Settings = { enable_sandbox: false, enable_hitl: false };
+const DEFAULT_SETTINGS: Settings = { enable_sandbox: false, enable_hitl: false, custom_groq_key: false };
 const AUTOML_PROCESS = "run_automl_suite";
 
 interface SessionState {
@@ -66,6 +66,9 @@ interface SessionState {
   setTarget: (confirmed: TargetConfirmed) => void;
   setTab: (tab: Tab) => void;
   updateSettings: (partial: Partial<Settings>) => Promise<void>;
+  /** Resolves true when the key was accepted; failures are toasted. */
+  setGroqKey: (key: string) => Promise<boolean>;
+  clearGroqKey: () => Promise<void>;
   /** Register a request/stream controller so a dataset change can abort it. */
   track: (controller: AbortController) => void;
   /** Drop a controller whose request has finished so the set doesn't grow. */
@@ -338,6 +341,28 @@ export const useSession = create<SessionState>()((set, get) => {
       try {
         const settings = await api.updateSettings(sid, partial);
         set({ settings });
+      } catch (e) {
+        report(e);
+      }
+    },
+
+    async setGroqKey(key) {
+      const { sid } = get();
+      if (!sid) return false;
+      try {
+        set({ settings: await api.setGroqKey(sid, key) });
+        return true;
+      } catch (e) {
+        report(e);
+        return false;
+      }
+    },
+
+    async clearGroqKey() {
+      const { sid } = get();
+      if (!sid) return;
+      try {
+        set({ settings: await api.clearGroqKey(sid) });
       } catch (e) {
         report(e);
       }

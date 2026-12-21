@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils"
 import type { ChatMessage } from "@/stores/chatReducer"
 import { useSession } from "@/stores/session"
 
-const NO_KEY_BANNER = "Chat needs a GROQ_API_KEY in your .env file. Set EDA_FAKE_LLM=1 to try a scripted demo."
+const NO_KEY_BANNER = "Chat needs a Groq API key: add your own in Settings, or set GROQ_API_KEY on the server. EDA_FAKE_LLM=1 runs a scripted demo."
 
 const DOT: Record<FeedStatus, string> = {
   running: "bg-warning animate-pulse",
@@ -124,7 +124,9 @@ function Suggestions({ onPick }: { onPick: (prompt: string) => void }) {
 
 export function ChatPane() {
   const chat = useSession((s) => s.chat)
-  const noLlm = useSession((s) => s.processes.length > 0 && !s.processes.some((p) => p.cost === "llm" && p.available))
+  const noLlm = useSession(
+    (s) => !s.settings.custom_groq_key && s.processes.length > 0 && !s.processes.some((p) => p.cost === "llm" && p.available),
+  )
   const sendMessage = useSession((s) => s.sendMessage)
   const [draft, setDraft] = useState("")
   const scroller = useRef<HTMLDivElement>(null)

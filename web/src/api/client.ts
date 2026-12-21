@@ -65,6 +65,9 @@ export const api = {
   getSettings: (sid: string) => request<Settings>(`${session(sid)}/settings`),
   updateSettings: (sid: string, settings: Partial<Settings>) =>
     request<Settings>(`${session(sid)}/settings`, json("PATCH", settings)),
+  setGroqKey: (sid: string, api_key: string) =>
+    request<Settings>(`${session(sid)}/groq-key`, json("PUT", { api_key })),
+  clearGroqKey: (sid: string) => request<Settings>(`${session(sid)}/groq-key`, { method: "DELETE" }),
 
   uploadDataset: (sid: string, file: File) => request<DatasetProfile>(`${session(sid)}/dataset`, upload(file)),
   loadSample: (sid: string) => request<DatasetProfile>(`${session(sid)}/dataset/sample`, { method: "POST" }),

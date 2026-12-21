@@ -143,6 +143,8 @@ export interface ChatHistory {
 export interface Settings {
   enable_sandbox: boolean;
   enable_hitl: boolean;
+  /** The session uses the visitor's own Groq key (read-only; the key itself never comes back). */
+  custom_groq_key: boolean;
 }
 
 export interface SessionCreated {

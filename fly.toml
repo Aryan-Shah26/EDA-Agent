@@ -1,21 +1,34 @@
 # fly.toml app configuration file generated for eda-agent on 2026-12-21T07:30:37Z
 #
 # See https://docs.fly.io/reference/configuration for information about how to use this file.
-#
+# Secrets (not in this file): fly secrets set GROQ_API_KEY=... TRACCIA_API_KEY=...
+# Run ONE machine (fly scale count 1): sessions live in that machine's memory.
 
 app = 'eda-agent'
 primary_region = 'iad'
 
 [build]
+
+[env]
+  TRACCIA_SERVICE_NAME = 'eda-agent-fly'
+
 [http_service]
-  internal_port = 8080
+  internal_port = 8001  # the port uvicorn listens on (see Dockerfile)
   force_https = true
   auto_stop_machines = 'stop'
   auto_start_machines = true
   min_machines_running = 0
   processes = ['app']
 
+  [[http_service.checks]]
+    grace_period = '30s'
+    interval = '30s'
+    timeout = '5s'
+    method = 'GET'
+    path = '/api/processes'
+
 [[vm]]
-  memory = '256mb'
+  # pandas + DuckDB + scikit-learn need more than 256 MB, and the sandbox alone may use 512 MB.
+  memory = '1gb'
   cpu_kind = 'shared'
   cpus = 1

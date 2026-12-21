@@ -19,17 +19,17 @@ def test_create_session_returns_uuid(client):
 
 def test_settings_round_trip_and_partial_patch(client, sid):
     r = client.patch(f"/api/sessions/{sid}/settings", json={"enable_sandbox": True})
-    assert r.json() == {"enable_sandbox": True, "enable_hitl": False}
+    assert r.json() == {"enable_sandbox": True, "enable_hitl": False, "custom_groq_key": False}
     r = client.patch(f"/api/sessions/{sid}/settings", json={"enable_hitl": True})
-    assert r.json() == {"enable_sandbox": True, "enable_hitl": True}
+    assert r.json() == {"enable_sandbox": True, "enable_hitl": True, "custom_groq_key": False}
     r = client.patch(f"/api/sessions/{sid}/settings", json={})
-    assert r.json() == {"enable_sandbox": True, "enable_hitl": True}
+    assert r.json() == {"enable_sandbox": True, "enable_hitl": True, "custom_groq_key": False}
 
 
 def test_get_settings_returns_current_values(client, sid):
-    assert client.get(f"/api/sessions/{sid}/settings").json() == {"enable_sandbox": False, "enable_hitl": False}
+    assert client.get(f"/api/sessions/{sid}/settings").json() == {"enable_sandbox": False, "enable_hitl": False, "custom_groq_key": False}
     client.patch(f"/api/sessions/{sid}/settings", json={"enable_hitl": True})
-    assert client.get(f"/api/sessions/{sid}/settings").json() == {"enable_sandbox": False, "enable_hitl": True}
+    assert client.get(f"/api/sessions/{sid}/settings").json() == {"enable_sandbox": False, "enable_hitl": True, "custom_groq_key": False}
 
 
 def test_get_settings_unknown_session_is_404(client):
@@ -48,7 +48,7 @@ def test_settings_change_invalidates_graph(client, sid, sample_csv):
     assert r.status_code == 200
     rebuilt = get_session_graph(session, app.state.llm_factory, app.state.checkpointer)
     assert rebuilt is not first and "human_approval" in rebuilt.nodes
-    assert session.graph_key == (session.generation, False, True)
+    assert session.graph_key == (session.generation, False, True, session.key_generation)
 
 
 def test_settings_patch_while_streaming_is_409(client, sid):

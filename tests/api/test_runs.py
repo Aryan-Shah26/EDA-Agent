@@ -139,7 +139,7 @@ def test_llm_process_unavailable_without_key_or_factory(tmp_path, monkeypatch):
         by_name = {p["name"]: p for p in c.get("/api/processes").json()}
     llm = by_name["context_aware_cleaning_plan"]
     assert llm["available"] is False
-    assert llm["unavailable_reason"] == "Needs a GROQ_API_KEY in your .env file"
+    assert llm["unavailable_reason"] == "Needs a Groq API key: add your own in Settings"
 
 
 def test_results_serialize_numpy_and_nan(client, sid):

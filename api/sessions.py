@@ -41,6 +41,10 @@ class Session:
     messages: list[dict] = field(default_factory=list)         # {"role", "content"}
     graph: Any | None = None
     graph_key: tuple | None = None
+    # A visitor's own Groq key: memory only (never on disk, in the checkpoint or in a
+    # response), repr=False so it can't leak through a logged Session.
+    groq_api_key: str | None = field(default=None, repr=False)
+    key_generation: int = 0  # bumped on every key change, so the cached graph is rebuilt
     chat_lock: threading.Lock = field(default_factory=threading.Lock)
 
 

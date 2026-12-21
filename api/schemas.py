@@ -17,6 +17,11 @@ class SettingsIn(BaseModel):
 class SettingsOut(BaseModel):
     enable_sandbox: bool
     enable_hitl: bool
+    custom_groq_key: bool = False  # whether the session uses its own key; the key never leaves the server
+
+
+class GroqKeyIn(BaseModel):
+    api_key: str = Field(min_length=1, max_length=200)
 
 
 class ColumnProfileOut(BaseModel):

@@ -86,7 +86,7 @@ def test_chat_without_key_streams_error(tmp_path, sample_csv, monkeypatch):
         upload(c, new_sid, sample_csv)
         events = chat(c, new_sid)
         assert [ev for ev, _ in events] == ["error", "done"]
-        assert "GROQ_API_KEY" in events[0][1]["message"]
+        assert "Groq API key" in events[0][1]["message"]
         # The lock is released once the stream ends.
         assert not app.state.store.get(new_sid).chat_lock.locked()
 
