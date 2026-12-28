@@ -225,7 +225,7 @@ The gear icon in the top bar opens a popover with two per-session switches:
 
 ## Deploying to Vercel
 
-Import the repo in Vercel (vercel.com → Add New → Project); it detects FastAPI from `requirements.txt` and serves `app.py`'s `app`. [`vercel.json`](vercel.json) builds the React UI into `web/dist` first, and FastAPI serves it at `/`. Set `GROQ_API_KEY` (and optionally `TRACCIA_API_KEY`) under Project → Settings → Environment Variables. Every push to `main` then deploys (Vercel does not wait for CI).
+Import the repo in Vercel (vercel.com → Add New → Project). [`vercel.json`](vercel.json) defines two services: `web` (the Vite UI in `web/`, public at `/`) and `app` (FastAPI from `app.py`, public at `/api/*`). Set `GROQ_API_KEY` (and optionally `TRACCIA_API_KEY`) under Project → Settings → Environment Variables. Every push to `main` then deploys (Vercel does not wait for CI).
 
 Limits to know:
 - **Sessions live in one function instance's memory.** Vercel can send a later request to a different instance, and that request gets "Session not found". Fine for a demo; for reliable sessions, move the session store, uploads and checkpointer to an external store.

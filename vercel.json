@@ -1,8 +1,23 @@
 {
-  "buildCommand": "cd web && npm ci && npm run build",
-  "functions": {
-    "app.py": {
-      "excludeFiles": "{web/node_modules/**,web/src/**,web/e2e/**,web/public/**,tests/**,benchmarks/**,evals/**,scratch/**,venv/**,**/__pycache__/**}"
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "app": {
+      "root": ".",
+      "framework": "fastapi",
+      "entrypoint": "app:app",
+      "functions": {
+        "app.py": {
+          "excludeFiles": "{web/**,tests/**,benchmarks/**,evals/**,scratch/**,venv/**,**/__pycache__/**}"
+        }
+      }
+    },
+    "web": {
+      "root": "web",
+      "framework": "vite"
     }
-  }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "app" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ]
 }
