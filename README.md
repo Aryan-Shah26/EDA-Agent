@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Aryan-Shah26/EDA-Agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Aryan-Shah26/EDA-Agent/actions/workflows/ci.yml)
 
-Live demo: <https://eda-agent.fly.dev> (deployed from `main` by CI after all checks pass; bring your own Groq key in Settings if you like).
+Deployed on Vercel from `main` (see [Deploying to Vercel](#deploying-to-vercel)); bring your own Groq key in Settings if you like.
 
 An AI-powered Exploratory Data Analysis agent that profiles datasets, detects targets, suggests features, trains baseline models, and answers analytical questions through a conversational co-pilot — all without ever pulling a full dataset into memory.
 
@@ -149,8 +149,8 @@ venv\Scripts\activate
 # macOS/Linux:
 source venv/bin/activate
 
-# Install Python dependencies
-pip install -r requirements.txt
+# Install Python dependencies (runtime + pytest)
+pip install -r requirements-dev.txt
 
 # Install web UI dependencies
 cd web && npm install
@@ -222,6 +222,15 @@ The gear icon in the top bar opens a popover with two per-session switches:
 |---------|-------------|
 | **Run generated code (sandboxed)** | Allow the agent to write and execute Python code in a subprocess-isolated sandbox |
 | **Approve each tool call** | Human-in-the-loop: the chat pauses before each tool call and shows Approve / Reject buttons with the pending call visible |
+
+## Deploying to Vercel
+
+Import the repo in Vercel; it detects FastAPI from `requirements.txt` and serves `app.py`'s `app`. [`vercel.json`](vercel.json) builds the React UI into `web/dist` first, and FastAPI serves it at `/`. Set `GROQ_API_KEY` (and optionally `TRACCIA_API_KEY`) under Project → Settings → Environment Variables. Every push to `main` then deploys.
+
+Limits to know:
+- **Sessions live in one function instance's memory.** Vercel can send a later request to a different instance, and that request gets "Session not found". Fine for a demo; for reliable sessions, move the session store, uploads and checkpointer to an external store.
+- **Uploads are capped at 4.5 MB** by Vercel's request body limit.
+- `requirements.txt` stays under Vercel's 500 MB Python bundle limit by reading Parquet with fastparquet instead of pyarrow. Don't add heavy dependencies without checking the size.
 
 ## Running Tests
 

@@ -226,6 +226,8 @@ def run_sandboxed(code: str, dco, scratch_dir: str = None) -> dict:
         "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
         "TEMP": os.environ.get("TEMP", ""),
         "TMP": os.environ.get("TMP", ""),
+        # Hosts like Vercel put dependencies on the parent's sys.path only; the child needs them too.
+        "PYTHONPATH": os.pathsep.join(p for p in sys.path if p),
         "SANDBOX_SAMPLE_PATH": dco.reservoir_sample_path,
         "SANDBOX_OUTPUT_PATH": output_path,
         "SANDBOX_CODE_PATH": code_path,
